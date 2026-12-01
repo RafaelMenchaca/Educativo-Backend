@@ -321,6 +321,15 @@ trabajo, pero ninguna solución. La implementación no soporta rectas verticales
 ni pendientes indefinidas. Familia, operación interna, resultados transitorios
 e identificadores de datasets no se persisten.
 
+En la actividad integradora de esta familia, el backend también es owner del
+contexto visible: un perfil de elevación que contiene el punto, la pendiente y
+el punto candidato del dataset. Ese mismo owner hidrata el planteamiento, el
+desarrollo orientador, la interpretación, la síntesis de cierre y las dos
+preguntas de reflexión. La redacción transitoria del modelo en esos slots no
+puede introducir otro escenario. El cierre solicita organizar los datos,
+construir la ecuación y justificar la pertenencia mediante evidencia
+algebraica, pero no revela la ecuación resuelta ni la decisión final.
+
 V3 declara en el owner grupos pequeños de coherencia. Si falta o falla un
 miembro, el segundo intento descarta solo ese grupo y vuelve a solicitar todos
 sus slots; conserva los bloques válidos ajenos. Ejercicios agrupa por separado

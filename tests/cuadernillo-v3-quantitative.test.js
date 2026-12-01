@@ -955,6 +955,12 @@ test('point-slope full offline workbook records two verified examples in four ca
     if (slot.numero === 15 || slot.numero === 36 || slot.slotId === 'aprendizaje_guiado:apoyos_aprendizaje:17') {
       return { tipo: 'ejemplo_resuelto', contrato_cuantitativo: { familia_problema: 'recta_punto_pendiente' } };
     }
+    if (slot.slotId === 'ejercicios_aplicacion:cierre:34') return { tipo: 'texto', contenido: 'Sintetiza una ruta marítima inexistente.' };
+    if (slot.slotId === 'ejercicios_aplicacion:cierre:35') return {
+      tipo: 'actividad', modalidad: 'reflexion', instrucciones: 'Reflexiona sobre una sustancia.',
+      items: [{ enunciado: 'Explica el enlace químico.' }, { enunciado: 'Compara dos moléculas.' }],
+      contrato_tarea: { conceptos_requeridos: ['forma punto-pendiente'], familia_tarea: 'rectas', datos_necesarios: ['punto y pendiente'], objetivo: 'Reflexionar.', condicion_suficiencia: 'El caso aporta datos.', aplicacion_tema: 'Aplica el tema.' }
+    };
     const block = materialize(resolverRepresentacionSlotCuadernilloV3(slot, pointSlopeContext).esquemaMinimo, slot);
     const contract = obtenerContratoPedagogicoSlotV3(slot);
     const count = contract?.itemsExact ?? contract?.itemsMin;
@@ -981,7 +987,33 @@ test('point-slope full offline workbook records two verified examples in four ca
   assert.equal(result.metricas.verificacionesExitosas, 2);
   const visible = JSON.stringify(result.contenido);
   assert.doesNotMatch(visible, /recta_punto_pendiente|familia_problema|contrato_cuantitativo|dataset/);
+  assert.doesNotMatch(visible, /ruta marítima|sustancia|enlace químico|moléculas/);
+  assert.match(visible, /perfil de elevación/);
   assert.match(visible, /y = 2x − 2/);
   const basics = result.contenido.secciones.find(({ id }) => id === 'ejercicios_basicos');
   assert.doesNotMatch(JSON.stringify(basics), /intercepto =|Respuesta correcta|ecuacion_explicita/);
+});
+
+test('point-slope integrative activity, closing and reflections share one backend-owned context', () => {
+  const slots = obtenerSlotsCuadernilloV3('ejercicios_aplicacion').filter(({ numero }) => [28, 29, 30, 34, 35].includes(numero));
+  const task = { conceptos_requeridos: ['forma punto-pendiente'], familia_tarea: 'rectas', datos_necesarios: ['punto, pendiente y punto candidato'], objetivo: 'Construir y comprobar la recta.', condicion_suficiencia: 'El caso contiene todos los datos.', aplicacion_tema: 'Aplica la forma punto-pendiente.' };
+  const conflicting = new Map([
+    [28, { tipo: 'actividad', modalidad: 'problema', instrucciones: 'Analiza una ruta marítima ajena al caso.', contrato_tarea: task }],
+    [29, { tipo: 'procedimiento', pasos: ['Cambia el contexto por un experimento químico.', 'Obtén otra evidencia.'] }],
+    [30, { tipo: 'texto', contenido: 'Interpreta una reacción química inexistente.' }],
+    [34, { tipo: 'texto', contenido: 'Sintetiza el comportamiento de una ruta marítima.' }],
+    [35, { tipo: 'actividad', modalidad: 'reflexion', instrucciones: 'Reflexiona sobre una sustancia.', items: [{ enunciado: 'Explica el enlace químico.' }, { enunciado: 'Compara dos moléculas.' }], contrato_tarea: task }]
+  ]);
+  const blocks = slots.map((slot) => construirBloqueV3DesdeSlot(slot, conflicting.get(slot.numero), { contextoPlaneacion: pointSlopeContext }));
+  const visible = JSON.stringify(blocks);
+  assert.match(visible, /perfil de elevación/);
+  assert.match(visible, /P\(-4, -1\)/);
+  assert.match(visible, /pendiente 3\/2/);
+  assert.match(visible, /R\(2, 8\)/);
+  assert.match(visible, /evidencia algebraica/);
+  assert.doesNotMatch(visible, /ruta marítima|experimento químico|reacción química|sustancia|moléculas/);
+  assert.doesNotMatch(visible, /y = 3\/2x|intercepto calculado|pertenece a la recta|recta_punto_pendiente|dataset|contrato_/);
+  const reflection = blocks.find(({ cobertura }) => cobertura.includes(35));
+  assert.equal(reflection.items.length, 2);
+  assert.ok(reflection.items.every(({ espacio_respuesta }) => espacio_respuesta?.lineas > 0));
 });

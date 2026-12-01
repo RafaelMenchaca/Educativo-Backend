@@ -651,6 +651,9 @@ function coordinateOperationPresentation(operation) {
 function pointSlopeActivityPresentation(dataset) {
   const point = `P(${dataset.punto.x}, ${dataset.punto.y})`;
   const candidate = dataset.punto_candidato ? `R(${dataset.punto_candidato.x}, ${dataset.punto_candidato.y})` : null;
+  const elevationContext = dataset.operacion === 'construir_y_verificar' && candidate
+    ? `En el plano de un perfil de elevación, una sección recta pasa por ${point} con pendiente ${dataset.pendiente}; ${candidate} representa una ubicación cuya pertenencia a la trayectoria debes comprobar.`
+    : null;
   if (dataset.operacion === 'identificar_datos') return Object.freeze({
     instructions: 'Identifica el punto y la pendiente dados y explica cómo se colocan en la forma punto-pendiente sin resolver la ecuación.',
     enunciado: `Trabaja con ${point} y pendiente ${dataset.pendiente}. Registra los valores de x₁, y₁ y m, y prepara la sustitución en y − y₁ = m(x − x₁).`,
@@ -668,9 +671,14 @@ function pointSlopeActivityPresentation(dataset) {
     instructions: verify
       ? 'Construye la ecuación punto-pendiente, conviértela a forma explícita y verifica el punto candidato.'
       : 'Construye la ecuación punto-pendiente y conviértela a forma explícita con operaciones exactas.',
-    enunciado: `Usa ${point} y pendiente ${dataset.pendiente}${verify ? `; comprueba además el punto candidato ${candidate}` : ''}. Muestra sustitución, manejo de signos y simplificación.`,
+    enunciado: `${elevationContext || `Usa ${point} y pendiente ${dataset.pendiente}${verify ? `; comprueba además el punto candidato ${candidate}` : ''}.`} Muestra sustitución, manejo de signos y simplificación.`,
     steps: Object.freeze(['Sustituye el punto y la pendiente en y − y₁ = m(x − x₁).', 'Distribuye y despeja y para obtener la forma explícita.', ...(verify ? ['Sustituye el punto candidato y compara exactamente ambos miembros.'] : [])]),
-    interpretation: verify ? 'Interpreta la pendiente, el intercepto y la pertenencia del punto candidato.' : 'Interpreta la pendiente y el intercepto de la recta obtenida.'
+    interpretation: verify ? 'Interpreta en el perfil de elevación qué representa la pendiente y explica cómo la sustitución del punto candidato aporta evidencia sobre su pertenencia a la trayectoria.' : 'Interpreta la pendiente y el intercepto de la recta obtenida.',
+    closing: verify ? `Relaciona el punto ${point} con la pendiente ${dataset.pendiente}, construye las formas punto-pendiente y explícita, y usa la sustitución de ${candidate} para interpretar algebraicamente la trayectoria del perfil de elevación.` : null,
+    reflections: verify ? Object.freeze([
+      `¿Cómo organizaste el punto ${point} y la pendiente ${dataset.pendiente} al sustituirlos en la forma punto-pendiente?`,
+      `¿Qué evidencia algebraica obtuviste al sustituir ${candidate} y cómo sustenta tu decisión sobre su pertenencia a la trayectoria?`
+    ]) : Object.freeze([])
   });
 }
 
@@ -688,6 +696,8 @@ export function construirBloqueV3DesdeSlot(slot, inputBlock, { contextoPlaneacio
     && ['ejercicios_aplicacion:ejercicios_basicos:18', 'ejercicios_aplicacion:ejercicios_basicos:19', 'ejercicios_aplicacion:ejercicios_basicos:20', 'ejercicios_aplicacion:actividad_integradora:28'].includes(slot.slotId);
   const pointSlopeActivitySupport = esContextoRectaPuntoPendienteV3(contextoPlaneacion)
     && ['ejercicios_aplicacion:actividad_integradora:29', 'ejercicios_aplicacion:actividad_integradora:30'].includes(slot.slotId);
+  const pointSlopeClosing = esContextoRectaPuntoPendienteV3(contextoPlaneacion)
+    && ['ejercicios_aplicacion:cierre:34', 'ejercicios_aplicacion:cierre:35'].includes(slot.slotId);
   if (centralDataContract) {
     if (!isObject(inputBlock)) fail('datos_actividad_incompletos', path);
     for (const key of ['tipo', 'variables', 'etiquetas_filas', 'matriz', 'vector_b']) {
@@ -760,6 +770,30 @@ export function construirBloqueV3DesdeSlot(slot, inputBlock, { contextoPlaneacio
       if (inputBlock.tipo !== 'texto') fail('representacion_pedagogica_invalida', `${path}.tipo`);
       assertText(inputBlock.contenido, `${path}.contenido`);
       finalBlock = construirBloqueV2DesdeSlot(slot, { tipo: 'texto', contenido: presentation.interpretation });
+    }
+  } else if (pointSlopeClosing) {
+    const dataset = obtenerDatasetRectaPuntoPendienteV3(slot, contextoPlaneacion);
+    if (!dataset) fail('datos_actividad_incompletos', `${path}.dataset`, { solverStage: 'backend_dataset' });
+    const presentation = pointSlopeActivityPresentation(dataset);
+    if (slot.slotId.endsWith(':34')) {
+      if (!isObject(inputBlock)) fail('bloque_invalido', path);
+      assertExactKeys(inputBlock, new Set(['tipo', 'contenido']), path);
+      if (inputBlock.tipo !== 'texto') fail('representacion_pedagogica_invalida', `${path}.tipo`);
+      assertText(inputBlock.contenido, `${path}.contenido`);
+      finalBlock = construirBloqueV2DesdeSlot(slot, { tipo: 'texto', contenido: presentation.closing });
+    } else {
+      if (!isObject(inputBlock)) fail('bloque_invalido', path);
+      assertExactKeys(inputBlock, new Set(['tipo', 'modalidad', 'instrucciones', 'items', 'contrato_tarea']), path);
+      if (inputBlock.tipo !== 'actividad') fail('representacion_pedagogica_invalida', `${path}.tipo`);
+      if (inputBlock.modalidad !== 'reflexion') fail('modalidad_pedagogica_invalida', `${path}.modalidad`);
+      assertText(inputBlock.instrucciones, `${path}.instrucciones`);
+      validateTaskContract(inputBlock.contrato_tarea, `${path}.contrato_tarea`);
+      finalBlock = construirBloqueV2DesdeSlot(slot, {
+        tipo: 'actividad', modalidad: 'reflexion',
+        instrucciones: 'Reflexiona sobre la construcción y la comprobación realizadas en el caso del perfil de elevación.',
+        items: presentation.reflections.map((enunciado) => ({ enunciado }))
+      });
+      addBackendResponseSpaces(finalBlock);
     }
   } else if (coordinateActivity) {
     if (!isObject(inputBlock)) fail('datos_actividad_incompletos', path);

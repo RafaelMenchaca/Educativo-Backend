@@ -77,7 +77,9 @@ const POINT_SLOPE_DATASETS = Object.freeze({
 
 const POINT_SLOPE_DATASET_OWNERS = Object.freeze({
   'ejercicios_aplicacion:actividad_integradora:29': 'ejercicios_aplicacion:actividad_integradora:28',
-  'ejercicios_aplicacion:actividad_integradora:30': 'ejercicios_aplicacion:actividad_integradora:28'
+  'ejercicios_aplicacion:actividad_integradora:30': 'ejercicios_aplicacion:actividad_integradora:28',
+  'ejercicios_aplicacion:cierre:34': 'ejercicios_aplicacion:actividad_integradora:28',
+  'ejercicios_aplicacion:cierre:35': 'ejercicios_aplicacion:actividad_integradora:28'
 });
 
 export function obtenerDatasetRectaPuntoPendienteV3(slot, contexto) {
