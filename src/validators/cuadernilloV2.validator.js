@@ -800,9 +800,6 @@ export function construirBloqueV3DesdeSlot(slot, inputBlock, { contextoPlaneacio
     if (quantitative.familia_problema === 'no_cuantitativo') {
       finalBlock = construirBloqueV2DesdeSlot(slot, historicalInput);
       validateV3Verification(verificacion, `${path}.verificacion`);
-      if (/=|\d+\s*[+*/×÷]\s*\d+/.test(finalBlock.resultado) || /^-?(?:\d+|\d+\.\d+|\d+\/-?\d+)$/.test(finalBlock.resultado.trim())) {
-        fail('familia_cuantitativa_requerida', `${path}.contrato_cuantitativo.familia_problema`);
-      }
       finalBlock.verificacion = structuredClone(verificacion);
     } else {
       assertExactKeys(inputBlock, new Set(['tipo', 'contrato_cuantitativo']), path);

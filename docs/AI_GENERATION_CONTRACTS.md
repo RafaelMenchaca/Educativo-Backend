@@ -384,6 +384,14 @@ fallos de hidratación reintentan únicamente el slot o grupo canónico. El even
 seguro conserva familia, código, path y etapa del solver, nunca coeficientes,
 ecuaciones, operaciones o soluciones.
 
+Si el contexto académico canónico activa una familia cuantitativa soportada, el
+backend la bloquea desde el primer schema y conserva ese owner durante el retry.
+El texto producido —aunque contenga números, fórmulas, ecuaciones u operadores—
+no activa ni cambia una familia. Cuando el contexto resuelve `no_cuantitativo`,
+el ejemplo conserva enunciado, procedimiento, resultado, comprobación e
+interpretación como estructura pedagógica genérica: no se invoca solver, no se
+registra una verificación matemática y la metadata transitoria no se persiste.
+
 Si el primer intento declara una familia cuantitativa soportada, el backend la
 conserva como estado seguro del slot. El JSON Schema del retry admite únicamente
 esa familia: no puede degradarse a `no_cuantitativo` ni cambiar a otra familia.

@@ -130,7 +130,7 @@ test('retry schema and backend validation lock a supported family', () => {
     segmento: segment, slotsSolicitados: [slot], familiasEsperadas: expected,
     payload: { respuestas: [{ slot_id: slot.slotId, bloque: materialize(resolverRepresentacionSlotCuadernilloV3(slot).esquemaMinimo, slot) }] }
   });
-  assert.equal(analysis.invalidas.get(slot.slotId).code, 'familia_cuantitativa_inconsistente');
+  assert.equal(analysis.invalidas.get(slot.slotId).code, 'familia_cuantitativa_requerida');
   assert.equal(analysis.invalidas.get(slot.slotId).familiaCuantitativa, 'sistema_lineal_2x2');
 });
 
@@ -152,7 +152,7 @@ test('the former retry degradation reached historical resultado validation, whil
     segmento: segment, slotsSolicitados: [slot], familiasEsperadas: new Map([[slot.slotId, 'sistema_lineal_2x2']]),
     payload: { respuestas: [{ slot_id: slot.slotId, bloque: degraded }] }
   });
-  assert.equal(locked.invalidas.get(slot.slotId).code, 'familia_cuantitativa_inconsistente');
+  assert.equal(locked.invalidas.get(slot.slotId).code, 'familia_cuantitativa_requerida');
 });
 
 test('the 15-17 group declares one mathematical owner and persists one hydrated block', async () => {
@@ -462,7 +462,7 @@ test('a second-attempt family change aborts without persistence or a third segme
       }
     }),
     (error) => error.code === 'segmento_invalido_tras_retry'
-      && error.diagnostics.some(({ errorCode }) => errorCode === 'familia_cuantitativa_inconsistente')
+      && error.diagnostics.some(({ errorCode }) => errorCode === 'familia_cuantitativa_requerida')
   );
   assert.equal(calls.length, 3);
   assert.equal(calls.filter(({ segmento }) => segmento.id === 'segmento_2').length, 2);
@@ -618,6 +618,91 @@ test('conceptual subjects retain non-quantitative examples and receive no geomet
     const prompt = construirPromptSegmentoCuadernilloV3({ tipoCuadernillo: 'ejercicios_aplicacion', contextoPlaneacion: conceptual, segmento: segment, familiasEsperadas: families });
     assert.doesNotMatch(JSON.stringify(prompt.jsonSchema), /distancia_punto_medio_2d|punto_a|punto_b/);
   }
+});
+
+test('unsupported quantitative-looking context keeps generic examples without impossible family retry', async () => {
+  const unsupportedContext = {
+    materia: 'Reacciones químicas',
+    nivel: 'preparatoria',
+    tema: 'Ecuación de la recta: forma punto-pendiente',
+    duracion: 50,
+    tabla_ia: [],
+    actividades_momentos: {},
+    datos_generales: {}
+  };
+  const exampleBlocks = new Map([
+    [15, {
+      tipo: 'ejemplo_resuelto',
+      enunciado: 'Determina la ecuación de la recta que pasa por (2, 5) y tiene pendiente 3.',
+      pasos: [
+        'Identifica el punto (2, 5), la pendiente 3 y la forma y − y₁ = m(x − x₁).',
+        'Sustituye los datos del caso para obtener y − 5 = 3(x − 2).',
+        'Distribuye el factor y simplifica los términos hasta expresar la relación pedida.'
+      ],
+      resultado: 'y = 3x − 1.',
+      verificacion: ['Al sustituir x = 2, la ecuación produce y = 5 y conserva el punto incluido.'],
+      interpretacion: 'La pendiente 3 describe el cambio de la variable representada en el caso.',
+      contrato_cuantitativo: { familia_problema: 'no_cuantitativo' }
+    }],
+    [36, {
+      tipo: 'ejemplo_resuelto',
+      enunciado: 'Representa una relación lineal con pendiente 1/2 que pasa por (4, 6).',
+      pasos: [
+        'Reconoce el punto (4, 6), la pendiente 1/2 y el criterio punto-pendiente.',
+        'Sustituye la evidencia dada para formar y − 6 = 1/2(x − 4).',
+        'Simplifica la expresión y contrasta su valor con el punto original.'
+      ],
+      resultado: 'y = 1/2x + 4.',
+      verificacion: ['Con x = 4, el lado derecho vale 6 y coincide con la coordenada incluida.'],
+      interpretacion: 'La relación aumenta una unidad vertical por cada dos unidades horizontales.',
+      contrato_cuantitativo: { familia_problema: 'no_cuantitativo' }
+    }]
+  ]);
+  const calls = [];
+  const result = await generarCuadernilloV3({
+    tipoCuadernillo: 'ejercicios_aplicacion',
+    contextoPlaneacion: unsupportedContext,
+    completar: async (request) => {
+      calls.push(request);
+      const payload = responseFor(request.slots);
+      for (const response of payload.respuestas) {
+        const slot = request.slots.find(({ slotId }) => slotId === response.slot_id);
+        if (exampleBlocks.has(slot.numero)) response.bloque = structuredClone(exampleBlocks.get(slot.numero));
+      }
+      return { content: JSON.stringify(payload), finishReason: 'stop', usage: {} };
+    }
+  });
+  assert.equal(calls.length, 4);
+  assert.equal(result.metricas.reintentos, 0);
+  assert.deepEqual(result.metricas.familiasCuantitativas, []);
+  assert.equal(result.metricas.verificacionesExitosas, 0);
+  assert.doesNotMatch(JSON.stringify(result.contenido), /contrato_cuantitativo|familia_problema|no_cuantitativo/);
+  assert.match(JSON.stringify(result.contenido), /y = 3x − 1/);
+  const guidedOwner = obtenerSlotsCuadernilloV3('aprendizaje_guiado').find(({ numero }) => numero === 17);
+  assert.doesNotThrow(() => construirBloqueV3DesdeSlot(
+    guidedOwner,
+    structuredClone(exampleBlocks.get(15)),
+    { contextoPlaneacion: unsupportedContext }
+  ));
+
+  const exampleSegment = crearPlanSegmentosCuadernilloV3('ejercicios_aplicacion')[1];
+  const families = construirFamiliasEsperadasSegmentoV3('ejercicios_aplicacion', unsupportedContext, exampleSegment);
+  const initial = construirPromptSegmentoCuadernilloV3({
+    tipoCuadernillo: 'ejercicios_aplicacion', contextoPlaneacion: unsupportedContext,
+    segmento: exampleSegment, familiasEsperadas: families
+  });
+  const retry = construirPromptSegmentoCuadernilloV3({
+    tipoCuadernillo: 'ejercicios_aplicacion', contextoPlaneacion: unsupportedContext,
+    segmento: exampleSegment, slots: exampleSegment.slots.filter(({ numero }) => [15, 16, 17, 36, 37, 38].includes(numero)),
+    familiasEsperadas: families,
+    errores: [{ slotId: 'ejercicios_aplicacion:ejemplos_resueltos:15', code: 'procedimiento_demostrativo_superficial', path: 'slots[x].bloque.pasos' }]
+  });
+  for (const prompt of [initial, retry]) {
+    const schema = JSON.stringify(prompt.jsonSchema);
+    assert.match(schema, /no_cuantitativo/);
+    assert.doesNotMatch(schema, /aritmetica_racional|determinante_2x2|sistema_lineal_2x2|distancia_punto_medio_2d/);
+  }
+  assert.doesNotMatch(retry.userPrompt, /Selecciona una familia soportada|Conserva obligatoriamente la familia/);
 });
 
 test('v3 editorial linter rejects technical metadata at its exact visible path', () => {

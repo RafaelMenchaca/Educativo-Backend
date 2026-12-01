@@ -488,8 +488,12 @@ export function validarRespuestasSlotsCuadernilloV3({ segmento, slotsSolicitados
       if (familiaEsperada && !(Array.isArray(familiaEsperada)
         ? familiaEsperada.includes(familiaRecibida)
         : familiaRecibida === familiaEsperada)) {
+        const contextoRequiereFamilia = (Array.isArray(familiaEsperada) ? familiaEsperada : [familiaEsperada])
+          .some((family) => CUADERNILLO_V3_QUANTITATIVE_FAMILIES.includes(family));
+        const familiaRequeridaAusente = contextoRequiereFamilia
+          && (!familiaRecibida || familiaRecibida === 'no_cuantitativo');
         throw new CuadernilloV2ValidationError(
-          'familia_cuantitativa_inconsistente',
+          familiaRequeridaAusente ? 'familia_cuantitativa_requerida' : 'familia_cuantitativa_inconsistente',
           `${path}.bloque.contrato_cuantitativo.familia_problema`,
           { familia: Array.isArray(familiaEsperada) ? null : familiaEsperada, solverStage: 'input_validation' }
         );
