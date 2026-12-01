@@ -300,6 +300,27 @@ las dos fórmulas, las dos comprobaciones y una interpretación diferenciada sin
 alternativas con «o». Los ejemplos cuantitativos de esta familia consolidan sus
 slots complementarios en el único bloque resuelto construido por backend.
 
+La familia `recta_punto_pendiente` se activa por coincidencia exacta, después
+de normalizar mayúsculas, acentos, puntuación, espacios y el guion, con la
+allowlist cerrada de los títulos `Ecuación de la recta: forma
+punto-pendiente`, `Ecuación de la recta: Forma punto-pendiente.`, `Ecuaciones
+de recta: punto pendiente` y `Ecuaciones de recta:, punto pendiente`. Para
+esta familia exclusivamente, el título canónico basta aunque la materia
+persistida sea incongruente; no se usan coincidencias parciales ni texto de la
+completion. Las políticas de activación de las demás familias no cambian.
+
+El contrato enviado al modelo contiene solo el discriminante bloqueado de
+familia. El backend asigna por slot datasets inmutables y distintos con punto,
+pendiente racional, operación y, cuando corresponde, punto candidato. Con
+aritmética racional exacta construye `y − y₁ = m(x − x₁)`, resuelve el
+intercepto `b = y₁ − mx₁`, obtiene la forma explícita y comprueba el punto
+original y la pertenencia del candidato. Guiado y los dos ejemplos de
+Ejercicios muestran sustitución, operaciones, resultado y comprobación; los
+tres ejercicios básicos y la integradora reciben datos concretos y espacio de
+trabajo, pero ninguna solución. La implementación no soporta rectas verticales
+ni pendientes indefinidas. Familia, operación interna, resultados transitorios
+e identificadores de datasets no se persisten.
+
 V3 declara en el owner grupos pequeños de coherencia. Si falta o falla un
 miembro, el segundo intento descarta solo ese grupo y vuelve a solicitar todos
 sus slots; conserva los bloques válidos ajenos. Ejercicios agrupa por separado

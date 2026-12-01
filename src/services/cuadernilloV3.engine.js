@@ -284,13 +284,13 @@ function correctionForSlot(slot, error, inputBlock = null, familiaEsperada = nul
       ? ['familia_problema', 'datos.matriz[2][2]']
       : quantitativeFamily === 'aritmetica_racional'
         ? ['familia_problema', 'datos.valor_inicial', 'operaciones[].operacion', 'operaciones[].operando']
-        : quantitativeFamily === 'distancia_punto_medio_2d'
+        : ['distancia_punto_medio_2d', 'recta_punto_pendiente'].includes(quantitativeFamily)
           ? ['familia_problema']
         : [];
   if (quantitativeFamily && quantitativeFamily !== 'no_cuantitativo') {
     correctionRules.push(`Conserva obligatoriamente la familia ${quantitativeFamily}; no uses no_cuantitativo ni otra familia.`);
-    correctionRules.push(quantitativeFamily === 'distancia_punto_medio_2d'
-      ? 'Devuelve unicamente familia_problema; el backend asigna puntos y operacion seguros para este slot.'
+    correctionRules.push(['distancia_punto_medio_2d', 'recta_punto_pendiente'].includes(quantitativeFamily)
+      ? 'Devuelve unicamente familia_problema; el backend asigna los datos y la operacion seguros para este slot.'
       : 'Devuelve solo datos matematicos de entrada como racionales literales; no uses expresiones, igualdades ni unidades dentro de un numero.');
     correctionRules.push('No devuelvas soluciones, resultados, determinantes, lados de comprobacion ni operaciones ya calculadas; el backend los deriva.');
     correctionRules.push('No devuelvas contexto_pedagogico, interpretacion, pasos ni otro texto libre dentro del contrato cuantitativo.');
@@ -310,7 +310,7 @@ function correctionForSlot(slot, error, inputBlock = null, familiaEsperada = nul
     propiedadesOpcionales: threeLearningsSlot || threeProjectLearningsSlot || twoCompactActionsSlot || centralMatrixDataSlot || threeCaseQuestionsSlot || classificationSlot ? [] : contract?.opcionales || [],
     ...(detected.length ? { propiedadesProhibidasDetectadas: detected } : {}),
     schemaMinimoValido: quantitativeFamily
-      ? { tipo: 'ejemplo_resuelto', contrato_cuantitativo: quantitativeFamily === 'distancia_punto_medio_2d'
+      ? { tipo: 'ejemplo_resuelto', contrato_cuantitativo: ['distancia_punto_medio_2d', 'recta_punto_pendiente'].includes(quantitativeFamily)
           ? { familia_problema: quantitativeFamily }
           : { familia_problema: quantitativeFamily, datos: 'entradas segun JSON Schema' } }
       : representation.esquemaMinimo,
@@ -735,7 +735,8 @@ export function consolidarGruposCuantitativosV3(tipoCuadernillo, segment, validB
     if (!group.ownerMatematico) continue;
     if (!group.miembros.every(({ slotId }) => segment.slots.some((slot) => slot.slotId === slotId))) continue;
     const principal = validBlocks.get(group.ownerMatematico.slotPrincipalId);
-    const backendCoordinateExample = esContextoDistanciaPuntoMedio2dV3(contextoPlaneacion)
+    const backendCoordinateExample = (esContextoDistanciaPuntoMedio2dV3(contextoPlaneacion)
+      || obtenerFamiliasCuantitativasContextoV3(contextoPlaneacion).includes('recta_punto_pendiente'))
       && ['ejemplo_resuelto_15_17', 'ejemplo_resuelto_36_38'].includes(group.id);
     if (principal?.tipo !== 'ejemplo_resuelto' || (!Array.isArray(principal.matrices) && !backendCoordinateExample)) continue;
     principal.cobertura = [...group.ownerMatematico.coberturaConsolidada];

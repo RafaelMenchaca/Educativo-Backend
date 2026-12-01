@@ -2,12 +2,26 @@ export const CUADERNILLO_V3_QUANTITATIVE_FAMILIES = Object.freeze([
   'aritmetica_racional',
   'determinante_2x2',
   'sistema_lineal_2x2',
-  'distancia_punto_medio_2d'
+  'distancia_punto_medio_2d',
+  'recta_punto_pendiente'
 ]);
 
 function normalizeAcademicId(value) {
   return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
+
+function normalizePointSlopeTopic(value) {
+  return normalizeAcademicId(value)
+    .replace(/[,:.]+/g, ' ')
+    .replace(/[-\u2010-\u2015]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const POINT_SLOPE_TOPIC_ALIASES = Object.freeze(new Set([
+  'ecuacion de la recta forma punto pendiente',
+  'ecuaciones de recta punto pendiente'
+]));
 
 const QUANTITATIVE_CONTEXT_FAMILIES = Object.freeze({
   'matematicas|algebra lineal': Object.freeze(['determinante_2x2', 'sistema_lineal_2x2']),
@@ -19,6 +33,10 @@ const QUANTITATIVE_CONTEXT_FAMILIES = Object.freeze({
 
 export function esContextoDistanciaPuntoMedio2dV3(contexto) {
   return obtenerFamiliasCuantitativasContextoV3(contexto).includes('distancia_punto_medio_2d');
+}
+
+export function esContextoRectaPuntoPendienteV3(contexto) {
+  return POINT_SLOPE_TOPIC_ALIASES.has(normalizePointSlopeTopic(contexto?.tema));
 }
 
 const DISTANCE_MIDPOINT_DATASETS = Object.freeze({
@@ -47,7 +65,41 @@ export function construirContratoDistanciaPuntoMedio2dV3(slot, contexto) {
   return dataset ? Object.freeze({ familia_problema: 'distancia_punto_medio_2d', datos: Object.freeze({ punto_a: dataset.punto_a, punto_b: dataset.punto_b }), operacion: dataset.operacion }) : null;
 }
 
+const POINT_SLOPE_DATASETS = Object.freeze({
+  'aprendizaje_guiado:apoyos_aprendizaje:17': Object.freeze({ punto: Object.freeze({ x: '-1', y: '2' }), pendiente: '3/2', punto_candidato: Object.freeze({ x: '1', y: '5' }), operacion: 'construir_y_verificar' }),
+  'ejercicios_aplicacion:ejemplos_resueltos:15': Object.freeze({ punto: Object.freeze({ x: '3', y: '4' }), pendiente: '2', punto_candidato: Object.freeze({ x: '5', y: '8' }), operacion: 'construir_y_verificar' }),
+  'ejercicios_aplicacion:ejemplos_resueltos:36': Object.freeze({ punto: Object.freeze({ x: '-2', y: '5' }), pendiente: '-3/2', punto_candidato: Object.freeze({ x: '0', y: '2' }), operacion: 'construir_y_verificar' }),
+  'ejercicios_aplicacion:ejercicios_basicos:18': Object.freeze({ punto: Object.freeze({ x: '1', y: '-2' }), pendiente: '3', operacion: 'identificar_datos' }),
+  'ejercicios_aplicacion:ejercicios_basicos:19': Object.freeze({ punto: Object.freeze({ x: '-3', y: '1' }), pendiente: '1/2', operacion: 'construir_recta' }),
+  'ejercicios_aplicacion:ejercicios_basicos:20': Object.freeze({ punto: Object.freeze({ x: '2', y: '3' }), pendiente: '-2', punto_candidato: Object.freeze({ x: '4', y: '-1' }), operacion: 'verificar_pertenencia' }),
+  'ejercicios_aplicacion:actividad_integradora:28': Object.freeze({ punto: Object.freeze({ x: '-4', y: '-1' }), pendiente: '3/2', punto_candidato: Object.freeze({ x: '2', y: '8' }), operacion: 'construir_y_verificar' })
+});
+
+const POINT_SLOPE_DATASET_OWNERS = Object.freeze({
+  'ejercicios_aplicacion:actividad_integradora:29': 'ejercicios_aplicacion:actividad_integradora:28',
+  'ejercicios_aplicacion:actividad_integradora:30': 'ejercicios_aplicacion:actividad_integradora:28'
+});
+
+export function obtenerDatasetRectaPuntoPendienteV3(slot, contexto) {
+  if (!esContextoRectaPuntoPendienteV3(contexto)) return null;
+  const ownerSlotId = POINT_SLOPE_DATASET_OWNERS[slot?.slotId] || slot?.slotId;
+  return POINT_SLOPE_DATASETS[ownerSlotId] || null;
+}
+
+export function construirContratoRectaPuntoPendienteV3(slot, contexto) {
+  const dataset = obtenerDatasetRectaPuntoPendienteV3(slot, contexto);
+  if (!dataset) return null;
+  return Object.freeze({
+    familia_problema: 'recta_punto_pendiente',
+    punto: dataset.punto,
+    pendiente: dataset.pendiente,
+    ...(dataset.punto_candidato ? { punto_candidato: dataset.punto_candidato } : {}),
+    operacion: dataset.operacion
+  });
+}
+
 export function obtenerFamiliasCuantitativasContextoV3(contexto) {
+  if (esContextoRectaPuntoPendienteV3(contexto)) return Object.freeze(['recta_punto_pendiente']);
   const key = `${normalizeAcademicId(contexto?.materia)}|${normalizeAcademicId(contexto?.tema)}`;
   return QUANTITATIVE_CONTEXT_FAMILIES[key] || Object.freeze([]);
 }
@@ -59,6 +111,11 @@ export function obtenerPoliticaCuantitativaContextoV3(contexto) {
     'Este contexto usa calculos de distancia entre puntos y punto medio asignados por el backend; no inventes coordenadas, operaciones ni resultados.',
     'El backend asigna los datos del slot y construye operaciones, resultado, comprobacion e interpretacion de los ejemplos resueltos.',
     'En ejercicios y actividad integradora el backend muestra datos completos y espacio de trabajo sin revelar la solucion; nunca uses identificadores internos como vocabulario pedagogico.'
+  ]);
+  if (familias.length === 1 && familias[0] === 'recta_punto_pendiente') return Object.freeze([
+    'Este tema usa puntos, pendientes y operaciones asignados por el backend; devuelve solo el discriminante cuantitativo solicitado y no inventes datos ni resultados.',
+    'El backend construye ecuaciones, sustituciones, simplificacion, comprobacion e interpretacion de los ejemplos resueltos.',
+    'En ejercicios y actividad integradora el backend incorpora datos concretos y espacio de trabajo sin revelar la solucion.'
   ]);
   return Object.freeze([
     'Este contexto admite exclusivamente las familias cuantitativas indicadas por el owner; devuelve solo sus datos matematicos de entrada.',
@@ -101,16 +158,20 @@ const system = noExtras({
 const distanceMidpoint2d = noExtras({
   familia_problema: { type: 'string', enum: ['distancia_punto_medio_2d'] }
 });
+const pointSlopeLine = noExtras({
+  familia_problema: { type: 'string', enum: ['recta_punto_pendiente'] }
+});
 
 const QUANTITATIVE_SCHEMAS_BY_FAMILY = Object.freeze({
   aritmetica_racional: arithmetic,
   determinante_2x2: determinant,
   sistema_lineal_2x2: system,
-  distancia_punto_medio_2d: distanceMidpoint2d
+  distancia_punto_medio_2d: distanceMidpoint2d,
+  recta_punto_pendiente: pointSlopeLine
 });
 
 export const CUADERNILLO_V3_QUANTITATIVE_SCHEMA = Object.freeze({
-  anyOf: [arithmetic, determinant, system, distanceMidpoint2d]
+  anyOf: [arithmetic, determinant, system, distanceMidpoint2d, pointSlopeLine]
 });
 const noQuantitative = Object.freeze(noExtras({ familia_problema: { type: 'string', enum: ['no_cuantitativo'] } }));
 
@@ -219,7 +280,7 @@ export function construirJsonSchemaCompletionV3(slots, resolveRepresentation, fa
     const centralMatrixDataSlot = slot.slotId === 'actividades_integradoras:contextualizacion:18'
       && representation.familia === 'datos_matriz_vector_actividad_central';
     const classificationSlot = slot.slotId === 'aprendizaje_guiado:actividades_comprension:26';
-    const coordinateActivitySlot = representation.familia === 'actividad_coordenadas_2d';
+    const backendDatasetActivitySlot = ['actividad_coordenadas_2d', 'actividad_recta_punto_pendiente'].includes(representation.familia);
     const definitionId = threeLearningsSlot
       ? 'bloque_lista_tres_aprendizajes'
       : threeProjectLearningsSlot
@@ -232,7 +293,7 @@ export function construirJsonSchemaCompletionV3(slots, resolveRepresentation, fa
             ? 'bloque_actividad_tres_preguntas_caso'
       : classificationSlot
         ? 'bloque_tabla_clasificacion'
-      : coordinateActivitySlot ? `bloque_actividad_coordenadas_2d_${modalidad}`
+      : backendDatasetActivitySlot ? `bloque_${representation.familia}_${modalidad}`
       : `bloque_${tipo}${modalidad ? `_${modalidad}` : ''}${familyKey ? `_${familyKey}` : ''}`;
     definitions[definitionId] ||= threeLearningsSlot
       ? threeLearnings
@@ -246,7 +307,7 @@ export function construirJsonSchemaCompletionV3(slots, resolveRepresentation, fa
             ? threeCaseQuestions
       : classificationSlot
         ? noExtras({ tipo: { type: 'string', enum: ['tabla'] }, categorias: stringArray, elementos: stringArray })
-      : coordinateActivitySlot
+      : backendDatasetActivitySlot
         ? coordinateActivity(modalidad)
         : construirSchemaBloqueV3(tipo, modalidad, familiaCuantitativa, representation.espacioRespuestaBackend === true);
     return noExtras({
