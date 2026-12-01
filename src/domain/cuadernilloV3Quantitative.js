@@ -256,6 +256,67 @@ function hydrateDistanceMidpoint2d(contract, path) {
   };
 }
 
+function signedDifference(variable, value) {
+  return isNegative(value)
+    ? `${variable} + ${formatRational(absoluteRational(value))}`
+    : `${variable} − ${formatRational(value)}`;
+}
+
+function signedConstant(value) {
+  return isNegative(value)
+    ? ` − ${formatRational(absoluteRational(value))}`
+    : ` + ${formatRational(value)}`;
+}
+
+function hydratePointSlopeLine(contract, path) {
+  const keys = contract?.punto_candidato
+    ? ['familia_problema', 'punto', 'pendiente', 'punto_candidato', 'operacion']
+    : ['familia_problema', 'punto', 'pendiente', 'operacion'];
+  exactKeys(contract, keys, path);
+  exactKeys(contract.punto, ['x', 'y'], `${path}.punto`);
+  if (!['construir_recta', 'identificar_datos', 'verificar_pertenencia', 'construir_y_verificar'].includes(contract.operacion)) {
+    fail('operacion_no_permitida', `${path}.operacion`);
+  }
+  const x1 = parsed(contract.punto.x, `${path}.punto.x`);
+  const y1 = parsed(contract.punto.y, `${path}.punto.y`);
+  const slope = parsed(contract.pendiente, `${path}.pendiente`);
+  const intercept = rationalSubtract(y1, rationalMultiply(slope, x1));
+  parsed(formatRational(intercept), `${path}.intercepto`, true);
+  const pointSlope = `${signedDifference('y', y1)} = ${formatRational(slope)}(${signedDifference('x', x1)})`;
+  const explicit = `y = ${formatRational(slope)}x${isZero(intercept) ? '' : signedConstant(intercept)}`;
+  const originalRight = rationalAdd(rationalMultiply(slope, x1), intercept);
+  if (!rationalEqual(originalRight, y1)) fail('resultado_inconsistente', `${path}.punto`, 'verify');
+  const checks = [`P(${formatRational(x1)}, ${formatRational(y1)}): ${formatRational(y1)} = ${formatRational(slope)}(${formatRational(x1)})${isZero(intercept) ? '' : signedConstant(intercept)} = ${formatRational(originalRight)}.`];
+  let candidate = null;
+  if (contract.punto_candidato) {
+    exactKeys(contract.punto_candidato, ['x', 'y'], `${path}.punto_candidato`);
+    const cx = parsed(contract.punto_candidato.x, `${path}.punto_candidato.x`);
+    const cy = parsed(contract.punto_candidato.y, `${path}.punto_candidato.y`);
+    const expectedY = rationalAdd(rationalMultiply(slope, cx), intercept);
+    const belongs = rationalEqual(expectedY, cy);
+    candidate = Object.freeze({ x: formatRational(cx), y: formatRational(cy), pertenece: belongs });
+    checks.push(`R(${formatRational(cx)}, ${formatRational(cy)}): ${formatRational(cy)} ${belongs ? '=' : '≠'} ${formatRational(slope)}(${formatRational(cx)})${isZero(intercept) ? '' : signedConstant(intercept)} = ${formatRational(expectedY)}; ${belongs ? 'pertenece' : 'no pertenece'} a la recta.`);
+  }
+  const pasos = [
+    `Datos: P(${formatRational(x1)}, ${formatRational(y1)}) y m = ${formatRational(slope)}.`,
+    'Fórmula: y − y₁ = m(x − x₁).',
+    `Sustitución y manejo de signos: ${pointSlope}.`,
+    `Distribución: y = ${formatRational(slope)}x − (${formatRational(rationalMultiply(slope, x1))}) + ${formatRational(y1)}.`,
+    `Intercepto: b = y₁ − mx₁ = ${formatRational(y1)} − (${formatRational(slope)} × ${formatRational(x1)}) = ${formatRational(intercept)}.`,
+    `Forma explícita: ${explicit}.`
+  ];
+  return {
+    hydrated: Object.freeze({ familia_problema: contract.familia_problema, punto: Object.freeze({ x: formatRational(x1), y: formatRational(y1) }), pendiente: formatRational(slope), intercepto: formatRational(intercept), ecuacion_punto_pendiente: pointSlope, ecuacion_explicita: explicit, ...(candidate ? { punto_candidato: candidate } : {}) }),
+    visible: {
+      enunciado: `Construye la ecuación de la recta que pasa por P(${formatRational(x1)}, ${formatRational(y1)}) con pendiente ${formatRational(slope)}${candidate ? ` y comprueba si R(${candidate.x}, ${candidate.y}) pertenece a ella` : ''}.`,
+      pasos,
+      resultado: `${pointSlope}; ${explicit}`,
+      verificaciones: checks,
+      interpretacion: `La pendiente ${formatRational(slope)} determina el cambio de y por cada unidad de x, y el punto dado fija una única recta${candidate ? `; el punto candidato ${candidate.pertenece ? 'sí' : 'no'} pertenece a ella` : ''}.`
+    }
+  };
+}
+
 export function hidratarContratoCuantitativo(contract, allowedFamilies, path = 'contrato_cuantitativo') {
   const family = contract?.familia_problema;
   if (family === 'no_cuantitativo') {
@@ -266,7 +327,8 @@ export function hidratarContratoCuantitativo(contract, allowedFamilies, path = '
   const result = family === 'aritmetica_racional' ? hydrateArithmetic(contract, path)
     : family === 'determinante_2x2' ? hydrateDeterminant(contract, path)
       : family === 'sistema_lineal_2x2' ? hydrateSystem(contract, path)
-        : hydrateDistanceMidpoint2d(contract, path);
+        : family === 'distancia_punto_medio_2d' ? hydrateDistanceMidpoint2d(contract, path)
+          : hydratePointSlopeLine(contract, path);
   return Object.freeze({ ok: true, familia: family, contratoEntradaIA: contract, contratoHidratadoBackend: result.hydrated, visible: Object.freeze(result.visible) });
 }
 

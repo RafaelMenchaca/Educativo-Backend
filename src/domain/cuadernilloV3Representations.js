@@ -1,6 +1,6 @@
 import { resolverRepresentacionSlotCuadernillo } from './cuadernilloRepresentations.js';
 import { obtenerContratoDatosActividadCentralV3, obtenerContratoPedagogicoSlotV3, obtenerNivelProcedimentalSlotV3 } from './cuadernillosV3.js';
-import { esContextoDistanciaPuntoMedio2dV3 } from './cuadernilloV3Contracts.js';
+import { esContextoDistanciaPuntoMedio2dV3, esContextoRectaPuntoPendienteV3 } from './cuadernilloV3Contracts.js';
 
 const SCHEMAS = Object.freeze({
   texto: Object.freeze({ tipo: 'texto', contenido: '<texto directo, especifico y no vacio>' }),
@@ -92,6 +92,22 @@ function representationForCompletable(slot) {
 }
 
 export function resolverRepresentacionSlotCuadernilloV3(slot, contextoPlaneacion = null) {
+  if (esContextoRectaPuntoPendienteV3(contextoPlaneacion)
+    && (['ejercicios_aplicacion:ejercicios_basicos:18', 'ejercicios_aplicacion:ejercicios_basicos:19', 'ejercicios_aplicacion:ejercicios_basicos:20', 'ejercicios_aplicacion:actividad_integradora:28'].includes(slot.slotId))) {
+    const modalidad = slot.slotId.endsWith(':28') ? 'problema' : 'ejercicio';
+    return completeRepresentation({
+      familia: 'actividad_recta_punto_pendiente',
+      bloquesPermitidos: Object.freeze(['actividad']),
+      recomendacionPrincipal: Object.freeze({ tipo: 'actividad', modalidad }),
+      esquemaMinimo: Object.freeze({ tipo: 'actividad', modalidad, instrucciones: '<contexto breve sin datos matematicos ni solucion>', contrato_tarea: SCHEMAS.actividad.contrato_tarea }),
+      espacioRespuestaBackend: true,
+      reglas: Object.freeze([
+        'El backend agrega el punto, la pendiente, la operacion y, cuando corresponde, el punto candidato; no inventes ni repitas datos matematicos.',
+        'No calcules ni muestres ecuacion final, intercepto, sustitucion o comprobacion: el estudiante los obtiene en el espacio de trabajo.',
+        'Devuelve solo contexto narrativo compatible; el backend construye toda instruccion que dependa de la operacion.'
+      ])
+    }, slot);
+  }
   if (esContextoDistanciaPuntoMedio2dV3(contextoPlaneacion)
     && (['ejercicios_aplicacion:ejercicios_basicos:18', 'ejercicios_aplicacion:ejercicios_basicos:19', 'ejercicios_aplicacion:ejercicios_basicos:20', 'ejercicios_aplicacion:actividad_integradora:28'].includes(slot.slotId))) {
     const modalidad = slot.slotId.endsWith(':28') ? 'problema' : 'ejercicio';

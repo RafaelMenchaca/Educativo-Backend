@@ -12,7 +12,15 @@ import {
   obtenerSlotsCuadernilloV3
 } from '../domain/cuadernillosV3.js';
 import { evaluarContratoCuantitativo } from '../domain/cuadernilloV3Quantitative.js';
-import { CUADERNILLO_V3_QUANTITATIVE_FAMILIES, construirContratoDistanciaPuntoMedio2dV3, esContextoDistanciaPuntoMedio2dV3, obtenerDatasetDistanciaPuntoMedio2dV3 } from '../domain/cuadernilloV3Contracts.js';
+import {
+  CUADERNILLO_V3_QUANTITATIVE_FAMILIES,
+  construirContratoDistanciaPuntoMedio2dV3,
+  construirContratoRectaPuntoPendienteV3,
+  esContextoDistanciaPuntoMedio2dV3,
+  esContextoRectaPuntoPendienteV3,
+  obtenerDatasetDistanciaPuntoMedio2dV3,
+  obtenerDatasetRectaPuntoPendienteV3
+} from '../domain/cuadernilloV3Contracts.js';
 import { normalizeCuadernilloV3EditorialBlock } from '../utils/cuadernilloV3EditorialText.js';
 
 export const CUADERNILLO_V2_BLOCK_TYPES = Object.freeze([
@@ -368,7 +376,7 @@ const V3_FORBIDDEN_EDITORIAL_PATTERNS = Object.freeze([
   ['editorial_placeholder_lineas', /_{3,}|-{4,}|\.{4,}|·{4,}|\bescribe en la linea\b|\bresponde en el recuadro de abajo\b|\bcompleta\s+_{2,}/],
   ['latex_no_permitido', /\\\(|\\\)|\\begin\b|\\end\b|\\frac\b|\$\$|\$[^$]+\$/],
   ['editorial_marcador_estructural', /<[^>]+>/],
-  ['metadata_tecnica_expuesta', /\b(?:aritmetica_racional|determinante_2x2|sistema_lineal_2x2|distancia_punto_medio_2d|no_cuantitativo)\b/],
+  ['metadata_tecnica_expuesta', /\b(?:aritmetica_racional|determinante_2x2|sistema_lineal_2x2|distancia_punto_medio_2d|recta_punto_pendiente|no_cuantitativo)\b/],
   ['metadata_tecnica_expuesta', /\b(?:aprendizaje_guiado|ejercicios_aplicacion|actividades_integradoras):[a-z0-9_]+:\d+\b/],
   ['metadata_tecnica_expuesta', /\b(?:ejemplo_resuelto|actividad_integradora|actividad_central|resultados)_\d+(?:_\d+)+\b/],
   ['metadata_tecnica_expuesta', /\b(?:contrato_cuantitativo|contrato_tarea|familia_problema|dataset[_ -]?id|dataset_[a-z0-9_]+)\b/]
@@ -640,6 +648,40 @@ function coordinateOperationPresentation(operation) {
   });
 }
 
+function pointSlopeActivityPresentation(dataset) {
+  const point = `P(${dataset.punto.x}, ${dataset.punto.y})`;
+  const candidate = dataset.punto_candidato ? `R(${dataset.punto_candidato.x}, ${dataset.punto_candidato.y})` : null;
+  const elevationContext = dataset.operacion === 'construir_y_verificar' && candidate
+    ? `En el plano de un perfil de elevación, una sección recta pasa por ${point} con pendiente ${dataset.pendiente}; ${candidate} representa una ubicación cuya pertenencia a la trayectoria debes comprobar.`
+    : null;
+  if (dataset.operacion === 'identificar_datos') return Object.freeze({
+    instructions: 'Identifica el punto y la pendiente dados y explica cómo se colocan en la forma punto-pendiente sin resolver la ecuación.',
+    enunciado: `Trabaja con ${point} y pendiente ${dataset.pendiente}. Registra los valores de x₁, y₁ y m, y prepara la sustitución en y − y₁ = m(x − x₁).`,
+    steps: Object.freeze(['Identifica x₁, y₁ y m en los datos.', 'Escribe la fórmula punto-pendiente y prepara la sustitución respetando los signos.', 'Deja la ecuación y su interpretación para tu espacio de trabajo.']),
+    interpretation: 'Explica qué representan el punto y la pendiente en la recta que construirás.'
+  });
+  if (dataset.operacion === 'verificar_pertenencia') return Object.freeze({
+    instructions: 'Construye la recta con el punto y la pendiente dados y verifica el punto candidato sin consultar datos externos.',
+    enunciado: `Usa ${point}, pendiente ${dataset.pendiente} y el punto candidato ${candidate}. Obtén la ecuación y decide mediante sustitución si el punto candidato pertenece a la recta.`,
+    steps: Object.freeze(['Sustituye el punto y la pendiente en la forma punto-pendiente.', 'Transforma la ecuación a forma explícita sin omitir operaciones.', 'Sustituye las coordenadas del punto candidato y compara ambos miembros.']),
+    interpretation: 'Interpreta la igualdad o desigualdad obtenida para justificar si el punto candidato pertenece a la recta.'
+  });
+  const verify = dataset.operacion === 'construir_y_verificar' && candidate;
+  return Object.freeze({
+    instructions: verify
+      ? 'Construye la ecuación punto-pendiente, conviértela a forma explícita y verifica el punto candidato.'
+      : 'Construye la ecuación punto-pendiente y conviértela a forma explícita con operaciones exactas.',
+    enunciado: `${elevationContext || `Usa ${point} y pendiente ${dataset.pendiente}${verify ? `; comprueba además el punto candidato ${candidate}` : ''}.`} Muestra sustitución, manejo de signos y simplificación.`,
+    steps: Object.freeze(['Sustituye el punto y la pendiente en y − y₁ = m(x − x₁).', 'Distribuye y despeja y para obtener la forma explícita.', ...(verify ? ['Sustituye el punto candidato y compara exactamente ambos miembros.'] : [])]),
+    interpretation: verify ? 'Interpreta en el perfil de elevación qué representa la pendiente y explica cómo la sustitución del punto candidato aporta evidencia sobre su pertenencia a la trayectoria.' : 'Interpreta la pendiente y el intercepto de la recta obtenida.',
+    closing: verify ? `Relaciona el punto ${point} con la pendiente ${dataset.pendiente}, construye las formas punto-pendiente y explícita, y usa la sustitución de ${candidate} para interpretar algebraicamente la trayectoria del perfil de elevación.` : null,
+    reflections: verify ? Object.freeze([
+      `¿Cómo organizaste el punto ${point} y la pendiente ${dataset.pendiente} al sustituirlos en la forma punto-pendiente?`,
+      `¿Qué evidencia algebraica obtuviste al sustituir ${candidate} y cómo sustenta tu decisión sobre su pertenencia a la trayectoria?`
+    ]) : Object.freeze([])
+  });
+}
+
 export function construirBloqueV3DesdeSlot(slot, inputBlock, { contextoPlaneacion = null } = {}) {
   const path = `slots[${slot.slotId}].bloque`;
   let finalBlock;
@@ -650,6 +692,12 @@ export function construirBloqueV3DesdeSlot(slot, inputBlock, { contextoPlaneacio
     && ['ejercicios_aplicacion:ejercicios_basicos:18', 'ejercicios_aplicacion:ejercicios_basicos:19', 'ejercicios_aplicacion:ejercicios_basicos:20', 'ejercicios_aplicacion:actividad_integradora:28'].includes(slot.slotId);
   const coordinateActivitySupport = esContextoDistanciaPuntoMedio2dV3(contextoPlaneacion)
     && ['ejercicios_aplicacion:actividad_integradora:29', 'ejercicios_aplicacion:actividad_integradora:30'].includes(slot.slotId);
+  const pointSlopeActivity = esContextoRectaPuntoPendienteV3(contextoPlaneacion)
+    && ['ejercicios_aplicacion:ejercicios_basicos:18', 'ejercicios_aplicacion:ejercicios_basicos:19', 'ejercicios_aplicacion:ejercicios_basicos:20', 'ejercicios_aplicacion:actividad_integradora:28'].includes(slot.slotId);
+  const pointSlopeActivitySupport = esContextoRectaPuntoPendienteV3(contextoPlaneacion)
+    && ['ejercicios_aplicacion:actividad_integradora:29', 'ejercicios_aplicacion:actividad_integradora:30'].includes(slot.slotId);
+  const pointSlopeClosing = esContextoRectaPuntoPendienteV3(contextoPlaneacion)
+    && ['ejercicios_aplicacion:cierre:34', 'ejercicios_aplicacion:cierre:35'].includes(slot.slotId);
   if (centralDataContract) {
     if (!isObject(inputBlock)) fail('datos_actividad_incompletos', path);
     for (const key of ['tipo', 'variables', 'etiquetas_filas', 'matriz', 'vector_b']) {
@@ -691,6 +739,62 @@ export function construirBloqueV3DesdeSlot(slot, inputBlock, { contextoPlaneacio
       filas: inputBlock.matriz.map((row, index) => [inputBlock.etiquetas_filas[index].trim(), ...row.map((value) => value.trim()), inputBlock.vector_b[index].trim()]),
       cobertura: [slot.numero]
     };
+  } else if (pointSlopeActivity) {
+    if (!isObject(inputBlock)) fail('datos_actividad_incompletos', path);
+    assertExactKeys(inputBlock, new Set(['tipo', 'modalidad', 'instrucciones', 'contrato_tarea']), path);
+    if (inputBlock.tipo !== 'actividad') fail('representacion_pedagogica_invalida', `${path}.tipo`);
+    const expectedModality = slot.slotId.endsWith(':28') ? 'problema' : 'ejercicio';
+    if (inputBlock.modalidad !== expectedModality) fail('modalidad_pedagogica_invalida', `${path}.modalidad`);
+    assertText(inputBlock.instrucciones, `${path}.instrucciones`);
+    validateTaskContract(inputBlock.contrato_tarea, `${path}.contrato_tarea`);
+    const dataset = obtenerDatasetRectaPuntoPendienteV3(slot, contextoPlaneacion);
+    if (!dataset) fail('datos_actividad_incompletos', `${path}.dataset`, { solverStage: 'backend_dataset' });
+    const presentation = pointSlopeActivityPresentation(dataset);
+    finalBlock = construirBloqueV2DesdeSlot(slot, {
+      tipo: 'actividad', modalidad: expectedModality, instrucciones: presentation.instructions,
+      items: [{ enunciado: presentation.enunciado }]
+    });
+    addBackendResponseSpaces(finalBlock);
+  } else if (pointSlopeActivitySupport) {
+    if (!isObject(inputBlock)) fail('bloque_invalido', path);
+    const dataset = obtenerDatasetRectaPuntoPendienteV3(slot, contextoPlaneacion);
+    if (!dataset) fail('datos_actividad_incompletos', `${path}.dataset`, { solverStage: 'backend_dataset' });
+    const presentation = pointSlopeActivityPresentation(dataset);
+    if (slot.slotId.endsWith(':29')) {
+      assertExactKeys(inputBlock, new Set(['tipo', 'pasos']), path);
+      if (inputBlock.tipo !== 'procedimiento') fail('representacion_pedagogica_invalida', `${path}.tipo`);
+      assertStringArray(inputBlock.pasos, `${path}.pasos`);
+      finalBlock = construirBloqueV2DesdeSlot(slot, { tipo: 'procedimiento', pasos: [...presentation.steps] });
+    } else {
+      assertExactKeys(inputBlock, new Set(['tipo', 'contenido']), path);
+      if (inputBlock.tipo !== 'texto') fail('representacion_pedagogica_invalida', `${path}.tipo`);
+      assertText(inputBlock.contenido, `${path}.contenido`);
+      finalBlock = construirBloqueV2DesdeSlot(slot, { tipo: 'texto', contenido: presentation.interpretation });
+    }
+  } else if (pointSlopeClosing) {
+    const dataset = obtenerDatasetRectaPuntoPendienteV3(slot, contextoPlaneacion);
+    if (!dataset) fail('datos_actividad_incompletos', `${path}.dataset`, { solverStage: 'backend_dataset' });
+    const presentation = pointSlopeActivityPresentation(dataset);
+    if (slot.slotId.endsWith(':34')) {
+      if (!isObject(inputBlock)) fail('bloque_invalido', path);
+      assertExactKeys(inputBlock, new Set(['tipo', 'contenido']), path);
+      if (inputBlock.tipo !== 'texto') fail('representacion_pedagogica_invalida', `${path}.tipo`);
+      assertText(inputBlock.contenido, `${path}.contenido`);
+      finalBlock = construirBloqueV2DesdeSlot(slot, { tipo: 'texto', contenido: presentation.closing });
+    } else {
+      if (!isObject(inputBlock)) fail('bloque_invalido', path);
+      assertExactKeys(inputBlock, new Set(['tipo', 'modalidad', 'instrucciones', 'items', 'contrato_tarea']), path);
+      if (inputBlock.tipo !== 'actividad') fail('representacion_pedagogica_invalida', `${path}.tipo`);
+      if (inputBlock.modalidad !== 'reflexion') fail('modalidad_pedagogica_invalida', `${path}.modalidad`);
+      assertText(inputBlock.instrucciones, `${path}.instrucciones`);
+      validateTaskContract(inputBlock.contrato_tarea, `${path}.contrato_tarea`);
+      finalBlock = construirBloqueV2DesdeSlot(slot, {
+        tipo: 'actividad', modalidad: 'reflexion',
+        instrucciones: 'Reflexiona sobre la construcción y la comprobación realizadas en el caso del perfil de elevación.',
+        items: presentation.reflections.map((enunciado) => ({ enunciado }))
+      });
+      addBackendResponseSpaces(finalBlock);
+    }
   } else if (coordinateActivity) {
     if (!isObject(inputBlock)) fail('datos_actividad_incompletos', path);
     assertExactKeys(inputBlock, new Set(['tipo', 'modalidad', 'instrucciones', 'contrato_tarea']), path);
@@ -791,18 +895,22 @@ export function construirBloqueV3DesdeSlot(slot, inputBlock, { contextoPlaneacio
   } else if (inputBlock?.tipo === 'ejemplo_resuelto') {
     const { verificacion, contrato_cuantitativo: quantitative, ...historicalInput } = inputBlock;
     if (!quantitative) fail('contrato_cuantitativo_requerido', `${path}.contrato_cuantitativo`);
+    if (['distancia_punto_medio_2d', 'recta_punto_pendiente'].includes(quantitative.familia_problema)) {
+      for (const key of Object.keys(quantitative)) {
+        if (key !== 'familia_problema') fail('propiedad_cuantitativa_no_permitida', `${path}.contrato_cuantitativo.${key}`);
+      }
+    }
     const solverContract = quantitative.familia_problema === 'distancia_punto_medio_2d'
       ? construirContratoDistanciaPuntoMedio2dV3(slot, contextoPlaneacion)
-      : quantitative;
+      : quantitative.familia_problema === 'recta_punto_pendiente'
+        ? construirContratoRectaPuntoPendienteV3(slot, contextoPlaneacion)
+        : quantitative;
     if (!solverContract) fail('datos_cuantitativos_incompletos', `${path}.contrato_cuantitativo`, { solverStage: 'backend_dataset' });
     const verified = evaluarContratoCuantitativo(solverContract, CUADERNILLO_V3_QUANTITATIVE_FAMILIES, `${path}.contrato_cuantitativo`);
     if (!verified.ok) fail(verified.code, verified.path, { familia: verified.familia, solverStage: verified.solverStage });
     if (quantitative.familia_problema === 'no_cuantitativo') {
       finalBlock = construirBloqueV2DesdeSlot(slot, historicalInput);
       validateV3Verification(verificacion, `${path}.verificacion`);
-      if (/=|\d+\s*[+*/×÷]\s*\d+/.test(finalBlock.resultado) || /^-?(?:\d+|\d+\.\d+|\d+\/-?\d+)$/.test(finalBlock.resultado.trim())) {
-        fail('familia_cuantitativa_requerida', `${path}.contrato_cuantitativo.familia_problema`);
-      }
       finalBlock.verificacion = structuredClone(verificacion);
     } else {
       assertExactKeys(inputBlock, new Set(['tipo', 'contrato_cuantitativo']), path);

@@ -300,6 +300,36 @@ las dos fórmulas, las dos comprobaciones y una interpretación diferenciada sin
 alternativas con «o». Los ejemplos cuantitativos de esta familia consolidan sus
 slots complementarios en el único bloque resuelto construido por backend.
 
+La familia `recta_punto_pendiente` se activa por coincidencia exacta, después
+de normalizar mayúsculas, acentos, puntuación, espacios y el guion, con la
+allowlist cerrada de los títulos `Ecuación de la recta: forma
+punto-pendiente`, `Ecuación de la recta: Forma punto-pendiente.`, `Ecuaciones
+de recta: punto pendiente` y `Ecuaciones de recta:, punto pendiente`. Para
+esta familia exclusivamente, el título canónico basta aunque la materia
+persistida sea incongruente; no se usan coincidencias parciales ni texto de la
+completion. Las políticas de activación de las demás familias no cambian.
+
+El contrato enviado al modelo contiene solo el discriminante bloqueado de
+familia. El backend asigna por slot datasets inmutables y distintos con punto,
+pendiente racional, operación y, cuando corresponde, punto candidato. Con
+aritmética racional exacta construye `y − y₁ = m(x − x₁)`, resuelve el
+intercepto `b = y₁ − mx₁`, obtiene la forma explícita y comprueba el punto
+original y la pertenencia del candidato. Guiado y los dos ejemplos de
+Ejercicios muestran sustitución, operaciones, resultado y comprobación; los
+tres ejercicios básicos y la integradora reciben datos concretos y espacio de
+trabajo, pero ninguna solución. La implementación no soporta rectas verticales
+ni pendientes indefinidas. Familia, operación interna, resultados transitorios
+e identificadores de datasets no se persisten.
+
+En la actividad integradora de esta familia, el backend también es owner del
+contexto visible: un perfil de elevación que contiene el punto, la pendiente y
+el punto candidato del dataset. Ese mismo owner hidrata el planteamiento, el
+desarrollo orientador, la interpretación, la síntesis de cierre y las dos
+preguntas de reflexión. La redacción transitoria del modelo en esos slots no
+puede introducir otro escenario. El cierre solicita organizar los datos,
+construir la ecuación y justificar la pertenencia mediante evidencia
+algebraica, pero no revela la ecuación resuelta ni la decisión final.
+
 V3 declara en el owner grupos pequeños de coherencia. Si falta o falla un
 miembro, el segundo intento descarta solo ese grupo y vuelve a solicitar todos
 sus slots; conserva los bloques válidos ajenos. Ejercicios agrupa por separado
@@ -383,6 +413,14 @@ inválidos, cero en denominador, sistemas singulares, valores fuera de límites 
 fallos de hidratación reintentan únicamente el slot o grupo canónico. El evento
 seguro conserva familia, código, path y etapa del solver, nunca coeficientes,
 ecuaciones, operaciones o soluciones.
+
+Si el contexto académico canónico activa una familia cuantitativa soportada, el
+backend la bloquea desde el primer schema y conserva ese owner durante el retry.
+El texto producido —aunque contenga números, fórmulas, ecuaciones u operadores—
+no activa ni cambia una familia. Cuando el contexto resuelve `no_cuantitativo`,
+el ejemplo conserva enunciado, procedimiento, resultado, comprobación e
+interpretación como estructura pedagógica genérica: no se invoca solver, no se
+registra una verificación matemática y la metadata transitoria no se persiste.
 
 Si el primer intento declara una familia cuantitativa soportada, el backend la
 conserva como estado seguro del slot. El JSON Schema del retry admite únicamente

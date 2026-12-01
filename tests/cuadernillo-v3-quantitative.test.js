@@ -10,7 +10,15 @@ import {
   rationalMultiply
 } from '../src/domain/rational.js';
 import { evaluarContratoCuantitativo, formatearExpresionLineal, verificarContratoCuantitativo } from '../src/domain/cuadernilloV3Quantitative.js';
-import { construirContratoDistanciaPuntoMedio2dV3, construirJsonSchemaCompletionV3, obtenerDatasetDistanciaPuntoMedio2dV3, obtenerFamiliasCuantitativasContextoV3 } from '../src/domain/cuadernilloV3Contracts.js';
+import {
+  construirContratoDistanciaPuntoMedio2dV3,
+  construirContratoRectaPuntoPendienteV3,
+  construirJsonSchemaCompletionV3,
+  esContextoRectaPuntoPendienteV3,
+  obtenerDatasetDistanciaPuntoMedio2dV3,
+  obtenerDatasetRectaPuntoPendienteV3,
+  obtenerFamiliasCuantitativasContextoV3
+} from '../src/domain/cuadernilloV3Contracts.js';
 import { resolverRepresentacionSlotCuadernilloV3 } from '../src/domain/cuadernilloV3Representations.js';
 import { obtenerContratoPedagogicoSlotV3, obtenerGruposCoherenciaCuadernilloV3, obtenerSlotsCuadernilloV3 } from '../src/domain/cuadernillosV3.js';
 import {
@@ -130,7 +138,7 @@ test('retry schema and backend validation lock a supported family', () => {
     segmento: segment, slotsSolicitados: [slot], familiasEsperadas: expected,
     payload: { respuestas: [{ slot_id: slot.slotId, bloque: materialize(resolverRepresentacionSlotCuadernilloV3(slot).esquemaMinimo, slot) }] }
   });
-  assert.equal(analysis.invalidas.get(slot.slotId).code, 'familia_cuantitativa_inconsistente');
+  assert.equal(analysis.invalidas.get(slot.slotId).code, 'familia_cuantitativa_requerida');
   assert.equal(analysis.invalidas.get(slot.slotId).familiaCuantitativa, 'sistema_lineal_2x2');
 });
 
@@ -152,7 +160,7 @@ test('the former retry degradation reached historical resultado validation, whil
     segmento: segment, slotsSolicitados: [slot], familiasEsperadas: new Map([[slot.slotId, 'sistema_lineal_2x2']]),
     payload: { respuestas: [{ slot_id: slot.slotId, bloque: degraded }] }
   });
-  assert.equal(locked.invalidas.get(slot.slotId).code, 'familia_cuantitativa_inconsistente');
+  assert.equal(locked.invalidas.get(slot.slotId).code, 'familia_cuantitativa_requerida');
 });
 
 test('the 15-17 group declares one mathematical owner and persists one hydrated block', async () => {
@@ -462,7 +470,7 @@ test('a second-attempt family change aborts without persistence or a third segme
       }
     }),
     (error) => error.code === 'segmento_invalido_tras_retry'
-      && error.diagnostics.some(({ errorCode }) => errorCode === 'familia_cuantitativa_inconsistente')
+      && error.diagnostics.some(({ errorCode }) => errorCode === 'familia_cuantitativa_requerida')
   );
   assert.equal(calls.length, 3);
   assert.equal(calls.filter(({ segmento }) => segmento.id === 'segmento_2').length, 2);
@@ -620,6 +628,91 @@ test('conceptual subjects retain non-quantitative examples and receive no geomet
   }
 });
 
+test('unsupported quantitative-looking context keeps generic examples without impossible family retry', async () => {
+  const unsupportedContext = {
+    materia: 'Reacciones químicas',
+    nivel: 'preparatoria',
+    tema: 'Ecuación de la recta: forma general',
+    duracion: 50,
+    tabla_ia: [],
+    actividades_momentos: {},
+    datos_generales: {}
+  };
+  const exampleBlocks = new Map([
+    [15, {
+      tipo: 'ejemplo_resuelto',
+      enunciado: 'Determina la ecuación de la recta que pasa por (2, 5) y tiene pendiente 3.',
+      pasos: [
+        'Identifica el punto (2, 5), la pendiente 3 y la forma y − y₁ = m(x − x₁).',
+        'Sustituye los datos del caso para obtener y − 5 = 3(x − 2).',
+        'Distribuye el factor y simplifica los términos hasta expresar la relación pedida.'
+      ],
+      resultado: 'y = 3x − 1.',
+      verificacion: ['Al sustituir x = 2, la ecuación produce y = 5 y conserva el punto incluido.'],
+      interpretacion: 'La pendiente 3 describe el cambio de la variable representada en el caso.',
+      contrato_cuantitativo: { familia_problema: 'no_cuantitativo' }
+    }],
+    [36, {
+      tipo: 'ejemplo_resuelto',
+      enunciado: 'Representa una relación lineal con pendiente 1/2 que pasa por (4, 6).',
+      pasos: [
+        'Reconoce el punto (4, 6), la pendiente 1/2 y el criterio punto-pendiente.',
+        'Sustituye la evidencia dada para formar y − 6 = 1/2(x − 4).',
+        'Simplifica la expresión y contrasta su valor con el punto original.'
+      ],
+      resultado: 'y = 1/2x + 4.',
+      verificacion: ['Con x = 4, el lado derecho vale 6 y coincide con la coordenada incluida.'],
+      interpretacion: 'La relación aumenta una unidad vertical por cada dos unidades horizontales.',
+      contrato_cuantitativo: { familia_problema: 'no_cuantitativo' }
+    }]
+  ]);
+  const calls = [];
+  const result = await generarCuadernilloV3({
+    tipoCuadernillo: 'ejercicios_aplicacion',
+    contextoPlaneacion: unsupportedContext,
+    completar: async (request) => {
+      calls.push(request);
+      const payload = responseFor(request.slots);
+      for (const response of payload.respuestas) {
+        const slot = request.slots.find(({ slotId }) => slotId === response.slot_id);
+        if (exampleBlocks.has(slot.numero)) response.bloque = structuredClone(exampleBlocks.get(slot.numero));
+      }
+      return { content: JSON.stringify(payload), finishReason: 'stop', usage: {} };
+    }
+  });
+  assert.equal(calls.length, 4);
+  assert.equal(result.metricas.reintentos, 0);
+  assert.deepEqual(result.metricas.familiasCuantitativas, []);
+  assert.equal(result.metricas.verificacionesExitosas, 0);
+  assert.doesNotMatch(JSON.stringify(result.contenido), /contrato_cuantitativo|familia_problema|no_cuantitativo/);
+  assert.match(JSON.stringify(result.contenido), /y = 3x − 1/);
+  const guidedOwner = obtenerSlotsCuadernilloV3('aprendizaje_guiado').find(({ numero }) => numero === 17);
+  assert.doesNotThrow(() => construirBloqueV3DesdeSlot(
+    guidedOwner,
+    structuredClone(exampleBlocks.get(15)),
+    { contextoPlaneacion: unsupportedContext }
+  ));
+
+  const exampleSegment = crearPlanSegmentosCuadernilloV3('ejercicios_aplicacion')[1];
+  const families = construirFamiliasEsperadasSegmentoV3('ejercicios_aplicacion', unsupportedContext, exampleSegment);
+  const initial = construirPromptSegmentoCuadernilloV3({
+    tipoCuadernillo: 'ejercicios_aplicacion', contextoPlaneacion: unsupportedContext,
+    segmento: exampleSegment, familiasEsperadas: families
+  });
+  const retry = construirPromptSegmentoCuadernilloV3({
+    tipoCuadernillo: 'ejercicios_aplicacion', contextoPlaneacion: unsupportedContext,
+    segmento: exampleSegment, slots: exampleSegment.slots.filter(({ numero }) => [15, 16, 17, 36, 37, 38].includes(numero)),
+    familiasEsperadas: families,
+    errores: [{ slotId: 'ejercicios_aplicacion:ejemplos_resueltos:15', code: 'procedimiento_demostrativo_superficial', path: 'slots[x].bloque.pasos' }]
+  });
+  for (const prompt of [initial, retry]) {
+    const schema = JSON.stringify(prompt.jsonSchema);
+    assert.match(schema, /no_cuantitativo/);
+    assert.doesNotMatch(schema, /aritmetica_racional|determinante_2x2|sistema_lineal_2x2|distancia_punto_medio_2d/);
+  }
+  assert.doesNotMatch(retry.userPrompt, /Selecciona una familia soportada|Conserva obligatoriamente la familia/);
+});
+
 test('v3 editorial linter rejects technical metadata at its exact visible path', () => {
   for (const [text, codePath] of [
     ['Practica la familia distancia_punto_medio_2d.', 'contenido'],
@@ -752,4 +845,175 @@ test('technical metadata retries only its presentation slot and a repeated leak 
       assert.equal(calls.length, 5);
     }
   }
+});
+
+const pointSlopeContext = Object.freeze({
+  materia: 'Reacciones químicas', nivel: 'preparatoria',
+  tema: 'Ecuación de la recta: forma punto-pendiente', duracion: 50,
+  tabla_ia: [], actividades_momentos: {}, datos_generales: {}
+});
+
+test('point-slope family uses an exact closed topic allowlist independent of the stored subject', () => {
+  for (const tema of [
+    'Ecuación de la recta: forma punto-pendiente',
+    'Ecuación de la recta: Forma punto-pendiente.',
+    'Ecuaciones de recta: punto pendiente',
+    'Ecuaciones de recta:, punto pendiente'
+  ]) {
+    assert.equal(esContextoRectaPuntoPendienteV3({ materia: 'Reacciones químicas', tema }), true);
+    assert.deepEqual(obtenerFamiliasCuantitativasContextoV3({ materia: 'Matemáticas', tema }), ['recta_punto_pendiente']);
+  }
+  for (const tema of ['Reacciones de oxidación', 'Ecuación de la recta', 'Pendiente de una recta', 'Forma punto-pendiente aplicada a otro tema']) {
+    assert.equal(esContextoRectaPuntoPendienteV3({ materia: 'Química', tema }), false);
+  }
+  assert.deepEqual(obtenerFamiliasCuantitativasContextoV3({ materia: 'Matemáticas', tema: 'Segmentos de recta: cálculo de distancia entre dos puntos y punto medio' }), ['distancia_punto_medio_2d']);
+});
+
+test('point-slope solver preserves exact rational arithmetic, signs and verification', () => {
+  const positive = verificarContratoCuantitativo({ familia_problema: 'recta_punto_pendiente', punto: { x: '3', y: '4' }, pendiente: '2', punto_candidato: { x: '5', y: '8' }, operacion: 'construir_y_verificar' }, ['recta_punto_pendiente']);
+  assert.match(positive.visible.resultado, /y − 4 = 2\(x − 3\)/);
+  assert.match(positive.visible.resultado, /y = 2x − 2/);
+  assert.match(positive.visible.verificaciones.join(' '), /4 = 2\(3\).*4.*pertenece/i);
+  const negativeFraction = verificarContratoCuantitativo({ familia_problema: 'recta_punto_pendiente', punto: { x: '-2', y: '5' }, pendiente: '-3/2', punto_candidato: { x: '0', y: '2' }, operacion: 'construir_y_verificar' }, ['recta_punto_pendiente']);
+  assert.match(negativeFraction.visible.resultado, /y − 5 = -3\/2\(x \+ 2\)/);
+  assert.match(negativeFraction.visible.resultado, /y = -3\/2x \+ 2/);
+  assert.equal(negativeFraction.contratoHidratadoBackend.intercepto, '2');
+  assert.equal(negativeFraction.contratoHidratadoBackend.punto_candidato.pertenece, true);
+  assert.doesNotMatch(JSON.stringify(negativeFraction.visible), /\d+\.\d+/);
+  const falseCandidate = verificarContratoCuantitativo({ familia_problema: 'recta_punto_pendiente', punto: { x: '0', y: '1/2' }, pendiente: '1/3', punto_candidato: { x: '3', y: '2' }, operacion: 'construir_y_verificar' }, ['recta_punto_pendiente']);
+  assert.equal(falseCandidate.contratoHidratadoBackend.intercepto, '1/2');
+  assert.equal(falseCandidate.contratoHidratadoBackend.punto_candidato.pertenece, false);
+});
+
+test('point-slope datasets are deterministic, complete, distinct and never persisted as metadata', () => {
+  const slots = [
+    obtenerSlotsCuadernilloV3('aprendizaje_guiado').find(({ slotId }) => slotId === 'aprendizaje_guiado:apoyos_aprendizaje:17'),
+    ...obtenerSlotsCuadernilloV3('ejercicios_aplicacion').filter(({ numero }) => [15, 36, 18, 19, 20, 28].includes(numero))
+  ];
+  const signatures = new Set();
+  for (const slot of slots) {
+    const dataset = obtenerDatasetRectaPuntoPendienteV3(slot, pointSlopeContext);
+    assert.ok(dataset?.punto?.x && dataset?.punto?.y && dataset?.pendiente && dataset?.operacion);
+    const signature = JSON.stringify(dataset);
+    assert.equal(signatures.has(signature), false);
+    signatures.add(signature);
+    const solved = verificarContratoCuantitativo(construirContratoRectaPuntoPendienteV3(slot, pointSlopeContext), ['recta_punto_pendiente']);
+    assert.equal(solved.ok, true);
+  }
+  assert.ok([...signatures].some((value) => value.includes('"pendiente":"-3/2"')));
+  assert.ok([...signatures].some((value) => value.includes('"pendiente":"1/2"')));
+});
+
+test('point-slope examples are backend solved and consolidate both mathematical groups', () => {
+  const segment = crearPlanSegmentosCuadernilloV3('ejercicios_aplicacion')[1];
+  const blocks = new Map(segment.slots.map((slot) => [slot.slotId, { tipo: 'texto', contenido: 'Complemento.', cobertura: [slot.numero] }]));
+  for (const principal of segment.slots.filter(({ numero }) => [15, 36].includes(numero))) {
+    const block = construirBloqueV3DesdeSlot(principal, { tipo: 'ejemplo_resuelto', contrato_cuantitativo: { familia_problema: 'recta_punto_pendiente' } }, { contextoPlaneacion: pointSlopeContext });
+    assert.match(block.enunciado, /P\(-?\d+, -?\d+\).*pendiente -?\d/);
+    assert.match(block.pasos.join(' '), /Sustitución.*Distribución.*Intercepto/s);
+    assert.ok(block.verificacion.length >= 1);
+    assert.doesNotMatch(JSON.stringify(block), /recta_punto_pendiente|contrato_cuantitativo|dataset/);
+    blocks.set(principal.slotId, block);
+  }
+  assert.notEqual(blocks.get('ejercicios_aplicacion:ejemplos_resueltos:15').enunciado, blocks.get('ejercicios_aplicacion:ejemplos_resueltos:36').enunciado);
+  consolidarGruposCuantitativosV3('ejercicios_aplicacion', segment, blocks, pointSlopeContext);
+  assert.deepEqual(blocks.get('ejercicios_aplicacion:ejemplos_resueltos:15').cobertura, [15, 16, 17]);
+  assert.deepEqual(blocks.get('ejercicios_aplicacion:ejemplos_resueltos:36').cobertura, [36, 37, 38]);
+  assert.equal(blocks.has('ejercicios_aplicacion:ejemplos_resueltos:16'), false);
+  assert.equal(blocks.has('ejercicios_aplicacion:ejemplos_resueltos:37'), false);
+});
+
+test('guided, basic and integrative point-slope blocks use backend data while hiding student solutions', () => {
+  const guided = obtenerSlotsCuadernilloV3('aprendizaje_guiado').find(({ slotId }) => slotId === 'aprendizaje_guiado:apoyos_aprendizaje:17');
+  const guidedBlock = construirBloqueV3DesdeSlot(guided, { tipo: 'ejemplo_resuelto', contrato_cuantitativo: { familia_problema: 'recta_punto_pendiente' } }, { contextoPlaneacion: pointSlopeContext });
+  assert.match(guidedBlock.resultado, /y =/);
+  const task = { conceptos_requeridos: ['forma punto-pendiente'], familia_tarea: 'rectas', datos_necesarios: ['punto y pendiente'], objetivo: 'Construir la recta.', condicion_suficiencia: 'El backend aporta datos completos.', aplicacion_tema: 'Aplica la forma punto-pendiente.' };
+  const activitySlots = obtenerSlotsCuadernilloV3('ejercicios_aplicacion').filter(({ numero }) => [18, 19, 20, 28].includes(numero));
+  for (const slot of activitySlots) {
+    const modalidad = slot.numero === 28 ? 'problema' : 'ejercicio';
+    const block = construirBloqueV3DesdeSlot(slot, { tipo: 'actividad', modalidad, instrucciones: 'Texto narrativo.', contrato_tarea: task }, { contextoPlaneacion: pointSlopeContext });
+    const visible = JSON.stringify(block);
+    assert.match(visible, /P\(-?\d+, -?\d+\).*pendiente/);
+    assert.doesNotMatch(visible, /intercepto =|ecuacion_explicita|familia_problema|dataset/);
+    assert.ok(block.items[0].espacio_respuesta);
+  }
+});
+
+test('point-slope schema is family-only and rejects model-owned quantitative properties', () => {
+  const slot = obtenerSlotsCuadernilloV3('ejercicios_aplicacion').find(({ numero }) => numero === 15);
+  const schema = construirJsonSchemaCompletionV3([slot], (value) => resolverRepresentacionSlotCuadernilloV3(value, pointSlopeContext), new Map([[slot.slotId, 'recta_punto_pendiente']]));
+  const serialized = JSON.stringify(schema);
+  assert.match(serialized, /recta_punto_pendiente/);
+  assert.doesNotMatch(serialized, /"punto_candidato"|"pendiente"\s*:|"intercepto"|"resultado"/);
+  assert.throws(() => construirBloqueV3DesdeSlot(slot, { tipo: 'ejemplo_resuelto', contrato_cuantitativo: { familia_problema: 'recta_punto_pendiente', pendiente: '2' } }, { contextoPlaneacion: pointSlopeContext }), (error) => error.code === 'propiedad_cuantitativa_no_permitida');
+  assert.throws(() => construirBloqueV3DesdeSlot(slot, { tipo: 'ejemplo_resuelto', contrato_cuantitativo: { familia_problema: 'distancia_punto_medio_2d' } }, { contextoPlaneacion: pointSlopeContext }), (error) => error.code === 'datos_cuantitativos_incompletos' || error.code === 'familia_no_permitida');
+});
+
+test('point-slope full offline workbook records two verified examples in four calls without leaking solutions', async () => {
+  const calls = [];
+  const contextualBlock = (slot) => {
+    if (slot.numero === 15 || slot.numero === 36 || slot.slotId === 'aprendizaje_guiado:apoyos_aprendizaje:17') {
+      return { tipo: 'ejemplo_resuelto', contrato_cuantitativo: { familia_problema: 'recta_punto_pendiente' } };
+    }
+    if (slot.slotId === 'ejercicios_aplicacion:cierre:34') return { tipo: 'texto', contenido: 'Sintetiza una ruta marítima inexistente.' };
+    if (slot.slotId === 'ejercicios_aplicacion:cierre:35') return {
+      tipo: 'actividad', modalidad: 'reflexion', instrucciones: 'Reflexiona sobre una sustancia.',
+      items: [{ enunciado: 'Explica el enlace químico.' }, { enunciado: 'Compara dos moléculas.' }],
+      contrato_tarea: { conceptos_requeridos: ['forma punto-pendiente'], familia_tarea: 'rectas', datos_necesarios: ['punto y pendiente'], objetivo: 'Reflexionar.', condicion_suficiencia: 'El caso aporta datos.', aplicacion_tema: 'Aplica el tema.' }
+    };
+    const block = materialize(resolverRepresentacionSlotCuadernilloV3(slot, pointSlopeContext).esquemaMinimo, slot);
+    const contract = obtenerContratoPedagogicoSlotV3(slot);
+    const count = contract?.itemsExact ?? contract?.itemsMin;
+    if (count && Array.isArray(block.items)) block.items = Array.from({ length: count }, (_, index) => {
+      const item = structuredClone(block.items[0]);
+      if (typeof item === 'string') return `${item} ${index + 1}`;
+      if (item.enunciado) item.enunciado = `${item.enunciado} ${index + 1}`;
+      if (item.termino) item.termino = `${item.termino} ${index + 1}`;
+      return item;
+    });
+    if (contract?.filasMin && Array.isArray(block.filas)) block.filas = Array.from({ length: contract.filasMin }, (_, index) => block.filas[0].map((cell) => `${cell} ${index + 1}`));
+    return block;
+  };
+  const result = await generarCuadernilloV3({
+    tipoCuadernillo: 'ejercicios_aplicacion', contextoPlaneacion: pointSlopeContext,
+    completar: async (request) => {
+      calls.push(request);
+      return { content: JSON.stringify({ respuestas: request.slots.map((slot) => ({ slot_id: slot.slotId, bloque: contextualBlock(slot) })) }), finishReason: 'stop', usage: {} };
+    }
+  });
+  assert.equal(calls.length, 4);
+  assert.equal(result.metricas.reintentos, 0);
+  assert.deepEqual(result.metricas.familiasCuantitativas, ['recta_punto_pendiente']);
+  assert.equal(result.metricas.verificacionesExitosas, 2);
+  const visible = JSON.stringify(result.contenido);
+  assert.doesNotMatch(visible, /recta_punto_pendiente|familia_problema|contrato_cuantitativo|dataset/);
+  assert.doesNotMatch(visible, /ruta marítima|sustancia|enlace químico|moléculas/);
+  assert.match(visible, /perfil de elevación/);
+  assert.match(visible, /y = 2x − 2/);
+  const basics = result.contenido.secciones.find(({ id }) => id === 'ejercicios_basicos');
+  assert.doesNotMatch(JSON.stringify(basics), /intercepto =|Respuesta correcta|ecuacion_explicita/);
+});
+
+test('point-slope integrative activity, closing and reflections share one backend-owned context', () => {
+  const slots = obtenerSlotsCuadernilloV3('ejercicios_aplicacion').filter(({ numero }) => [28, 29, 30, 34, 35].includes(numero));
+  const task = { conceptos_requeridos: ['forma punto-pendiente'], familia_tarea: 'rectas', datos_necesarios: ['punto, pendiente y punto candidato'], objetivo: 'Construir y comprobar la recta.', condicion_suficiencia: 'El caso contiene todos los datos.', aplicacion_tema: 'Aplica la forma punto-pendiente.' };
+  const conflicting = new Map([
+    [28, { tipo: 'actividad', modalidad: 'problema', instrucciones: 'Analiza una ruta marítima ajena al caso.', contrato_tarea: task }],
+    [29, { tipo: 'procedimiento', pasos: ['Cambia el contexto por un experimento químico.', 'Obtén otra evidencia.'] }],
+    [30, { tipo: 'texto', contenido: 'Interpreta una reacción química inexistente.' }],
+    [34, { tipo: 'texto', contenido: 'Sintetiza el comportamiento de una ruta marítima.' }],
+    [35, { tipo: 'actividad', modalidad: 'reflexion', instrucciones: 'Reflexiona sobre una sustancia.', items: [{ enunciado: 'Explica el enlace químico.' }, { enunciado: 'Compara dos moléculas.' }], contrato_tarea: task }]
+  ]);
+  const blocks = slots.map((slot) => construirBloqueV3DesdeSlot(slot, conflicting.get(slot.numero), { contextoPlaneacion: pointSlopeContext }));
+  const visible = JSON.stringify(blocks);
+  assert.match(visible, /perfil de elevación/);
+  assert.match(visible, /P\(-4, -1\)/);
+  assert.match(visible, /pendiente 3\/2/);
+  assert.match(visible, /R\(2, 8\)/);
+  assert.match(visible, /evidencia algebraica/);
+  assert.doesNotMatch(visible, /ruta marítima|experimento químico|reacción química|sustancia|moléculas/);
+  assert.doesNotMatch(visible, /y = 3\/2x|intercepto calculado|pertenece a la recta|recta_punto_pendiente|dataset|contrato_/);
+  const reflection = blocks.find(({ cobertura }) => cobertura.includes(35));
+  assert.equal(reflection.items.length, 2);
+  assert.ok(reflection.items.every(({ espacio_respuesta }) => espacio_respuesta?.lineas > 0));
 });
