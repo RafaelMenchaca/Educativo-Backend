@@ -498,6 +498,16 @@ referirse únicamente a esos elementos. Una promesa prematura detectable falla
 con `promesa_datos_prematura` y usa el retry localizado existente, sin modificar
 ni completar artificialmente los datos posteriores.
 
+Una promesa prematura es una cantidad o enumeración concreta de elementos del
+caso que Presentación todavía no posee, o una referencia a datos, fuentes,
+documentos, casos, cifras, materiales o información que supuestamente se
+proporcionarán después. Los slots iniciales redactan exclusivamente con materia,
+tema, nivel, propósito, producto y acciones académicas generales ya disponibles.
+Los periodos, fechas y cantidades que forman parte real del tema no son por sí
+solos una promesa. El retry elimina la referencia futura sin reemplazarla por
+sinónimos; si la tarea requiere datos indispensables, Contextualización debe
+incluirlos antes de pedir al estudiante que los utilice.
+
 ### Métricas y elementos protegidos
 
 Se crea un job `anexo` para generar o regenerar, se registra la llamada y se finaliza o falla el job. Se protegen el vínculo uno-a-uno, fuente de contexto, salida de 3–5 elementos, parser, validaciones, timeout, versión, modelo/parámetros, regeneración y métricas.

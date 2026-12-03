@@ -178,7 +178,8 @@ export function resolverRepresentacionSlotCuadernilloV3(slot, contextoPlaneacion
       }),
       reglas: Object.freeze([
         'Devuelve exactamente tres aprendizajes diferentes en aprendizaje_1, aprendizaje_2 y aprendizaje_3.',
-        'Cada aprendizaje describe una capacidad observable necesaria para desarrollar la actividad integradora.'
+        'Cada aprendizaje describe una capacidad observable necesaria para desarrollar la actividad integradora.',
+        'Redacta con materia, tema, nivel, proposito y producto ya disponibles; no anuncies datos, fuentes, documentos, casos, cifras o materiales que se entregaran posteriormente.'
       ])
     }, slot);
   }

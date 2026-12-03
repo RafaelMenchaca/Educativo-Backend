@@ -41,6 +41,13 @@ const context = Object.freeze({
   tabla_ia: [{ momento: 'Desarrollo', actividad: 'Resolver problemas' }],
   actividades_momentos: { desarrollo: 'Aplicacion guiada' }, datos_generales: {}
 });
+const historicalIntegrativeContext = Object.freeze({
+  materia: 'Perspectivas históricas globales de México III',
+  nivel: 'preparatoria',
+  tema: 'Origen y formación del presidencialismo mexicano y consolidación del partido hegemónico (1929-2000)',
+  duracion: 60,
+  tabla_ia: [], actividades_momentos: {}, datos_generales: {}
+});
 
 function materialize(value, slot) {
   if (typeof value === 'string' && value.startsWith('<')) return `Desarrolla ${value.slice(1, -1)} para ${slot.nombre} sobre el tema.`;
@@ -94,7 +101,7 @@ function blockFor(slot, contextoPlaneacion = null) {
       metodo: 'cramer'
     }
   };
-  const block = materialize(resolverRepresentacionSlotCuadernilloV3(slot).esquemaMinimo, slot);
+  const block = materialize(resolverRepresentacionSlotCuadernilloV3(slot, contextoPlaneacion).esquemaMinimo, slot);
   if (slot.slotId === 'aprendizaje_guiado:actividades_comprension:23') {
     block.items[0].opciones = ['matriz', 'vector', 'determinante'];
     block.items[0].respuesta_correcta = 'matriz';
@@ -347,6 +354,40 @@ test('integrative presentation cannot own future case quantities or disciplinary
   }), (error) => error.code === 'promesa_datos_prematura');
 });
 
+test('integrative presentation rejects promises of indispensable information delivered later', () => {
+  const slots = obtenerSlotsCuadernilloV3('actividades_integradoras');
+  const purpose = slots.find(({ numero }) => numero === 7);
+  const learnings = slots.find(({ numero }) => numero === 8);
+  assert.throws(() => construirBloqueV3DesdeSlot(purpose, {
+    tipo: 'texto', contenido: 'Analiza el proceso con las fuentes que recibirás después.'
+  }), (error) => error.code === 'promesa_datos_prematura' && error.path.endsWith('.contenido'));
+  assert.throws(() => construirBloqueV3DesdeSlot(learnings, {
+    tipo: 'lista',
+    aprendizaje_1: 'Examina los documentos que se proporcionarán más adelante.',
+    aprendizaje_2: 'Organiza la evidencia disponible.',
+    aprendizaje_3: 'Explica tus conclusiones.'
+  }), (error) => error.code === 'promesa_datos_prematura' && error.path.endsWith('.items[0]'));
+  assert.throws(() => construirBloqueV3DesdeSlot(purpose, {
+    tipo: 'texto', contenido: 'Compara los documentos asignados posteriormente y redacta una conclusión.'
+  }), (error) => error.code === 'promesa_datos_prematura');
+});
+
+test('historical periods and academic action sequences are valid presentation content', () => {
+  const slots = obtenerSlotsCuadernilloV3('actividades_integradoras');
+  const purpose = slots.find(({ numero }) => numero === 7);
+  const learnings = slots.find(({ numero }) => numero === 8);
+  assert.doesNotThrow(() => construirBloqueV3DesdeSlot(purpose, {
+    tipo: 'texto',
+    contenido: 'Analiza el proceso de formación del presidencialismo mexicano entre 1929 y 2000, organiza sus etapas principales y explica la relación entre los cambios institucionales y la consolidación del partido hegemónico.'
+  }));
+  assert.doesNotThrow(() => construirBloqueV3DesdeSlot(learnings, {
+    tipo: 'lista',
+    aprendizaje_1: 'Analiza el proceso histórico descrito en el tema.',
+    aprendizaje_2: 'Organiza sus etapas principales y explica sus relaciones institucionales.',
+    aprendizaje_3: 'Sustenta una interpretación mediante el producto del proyecto.'
+  }));
+});
+
 test('general integrative presentation remains valid with any later case size across disciplines', () => {
   const slots = obtenerSlotsCuadernilloV3('actividades_integradoras');
   const learnings = slots.find(({ numero }) => numero === 8);
@@ -388,12 +429,57 @@ test('premature integrative promise retries only its causal presentation slot an
   const retry = calls.find(({ segmento, intento }) => segmento.id === 'segmento_1' && intento === 2);
   assert.deepEqual(retry.slots.map(({ slotId }) => slotId), ['actividades_integradoras:presentacion_proyecto:8']);
   assert.match(retry.userPrompt, /promesa_datos_prematura/);
-  assert.match(retry.userPrompt, /los elementos proporcionados/);
+  assert.match(retry.userPrompt, /no sustituyas esas referencias futuras por sinonimos/i);
   const event = diagnostics.find(({ eventType, segmentoId }) => eventType === 'segment_slot_retry' && segmentoId === 'segmento_1');
   assert.equal(event.errorCode, 'promesa_datos_prematura');
   assert.equal(event.slotCausal, 'actividades_integradoras:presentacion_proyecto:8');
   assert.equal(calls.filter(({ segmento }) => segmento.id === 'segmento_1').length, 2);
   assert.doesNotThrow(() => validateCuadernilloV3('actividades_integradoras', result.contenido));
+});
+
+test('two premature presentation promises retry together, preserve valid siblings and recover', async () => {
+  const { completar, calls } = syntheticCompleter((request) => {
+    if (request.tipoCuadernillo !== 'actividades_integradoras') return null;
+    const payload = responseFor(request.slots, historicalIntegrativeContext);
+    if (request.segmento.id === 'segmento_1' && request.intento === 1) {
+      payload.respuestas.find(({ slot_id }) => slot_id.endsWith(':7')).bloque.contenido = 'Analiza el tema con las fuentes que recibirás después.';
+      payload.respuestas.find(({ slot_id }) => slot_id.endsWith(':8')).bloque.aprendizaje_1 = 'Examina los documentos que se proporcionarán posteriormente.';
+    } else if (request.segmento.id === 'segmento_1') {
+      payload.respuestas.find(({ slot_id }) => slot_id.endsWith(':7')).bloque.contenido = 'Analiza la formación del presidencialismo mexicano y explica su relación con la consolidación del partido hegemónico entre 1929 y 2000.';
+    }
+    return { content: JSON.stringify(payload), finishReason: 'stop' };
+  });
+  const result = await generarCuadernilloV3({
+    tipoCuadernillo: 'actividades_integradoras', contextoPlaneacion: historicalIntegrativeContext, completar
+  });
+  const segmentCalls = calls.filter(({ segmento }) => segmento.id === 'segmento_1');
+  assert.equal(segmentCalls.length, 2);
+  assert.deepEqual(segmentCalls[1].slots.map(({ slotId }) => slotId), [
+    'actividades_integradoras:presentacion_proyecto:7',
+    'actividades_integradoras:presentacion_proyecto:8'
+  ]);
+  assert.doesNotMatch(segmentCalls[1].userPrompt, /presentacion_proyecto:10.*reglasCorrectivas|presentacion_proyecto:11.*reglasCorrectivas/);
+  assert.match(segmentCalls[1].userPrompt, /no sustituyas esas referencias futuras por sinonimos/i);
+  assert.match(segmentCalls[0].userPrompt, /acciones academicas generales ya disponibles/i);
+  assert.doesNotMatch(segmentCalls[0].userPrompt, /elementos que proporcionara la Contextualizacion/i);
+  assert.doesNotThrow(() => validateCuadernilloV3('actividades_integradoras', result.contenido));
+  assert.deepEqual(result.metricas.familiasCuantitativas, []);
+});
+
+test('two repeated premature presentation promises abort after the second call without partial output', async () => {
+  const { completar, calls } = syntheticCompleter((request) => {
+    if (request.tipoCuadernillo !== 'actividades_integradoras' || request.segmento.id !== 'segmento_1') return null;
+    const payload = responseFor(request.slots, historicalIntegrativeContext);
+    payload.respuestas.find(({ slot_id }) => slot_id.endsWith(':7')).bloque.contenido = 'Trabaja con los datos que se entregarán después.';
+    payload.respuestas.find(({ slot_id }) => slot_id.endsWith(':8')).bloque.aprendizaje_1 = 'Consulta las fuentes que recibirás más adelante.';
+    return { content: JSON.stringify(payload), finishReason: 'stop' };
+  });
+  await assert.rejects(
+    generarCuadernilloV3({ tipoCuadernillo: 'actividades_integradoras', contextoPlaneacion: historicalIntegrativeContext, completar }),
+    (error) => error.code === 'segmento_invalido_tras_retry' && !Object.hasOwn(error, 'contenido')
+  );
+  assert.equal(calls.filter(({ segmento }) => segmento.id === 'segmento_1').length, 2);
+  assert.equal(calls.some(({ intento }) => intento === 3), false);
 });
 
 test('a repeated premature promise reports the causal error and aborts without a third call', async () => {
