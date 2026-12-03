@@ -269,9 +269,9 @@ function correctionForSlot(slot, error, inputBlock = null, familiaEsperada = nul
     correctionRules.push('Conserva exactamente el unico producto final definido en la Presentacion del proyecto; no lo sustituyas ni agregues otro entregable.');
   }
   if (error?.code === 'promesa_datos_prematura') {
-    correctionRules.push('Mantiene la Presentacion general: elimina cantidades de casos, elementos, fuentes, objetos o categorias que todavia no existen en Contextualizacion.');
-    correctionRules.push('No enumeres categorias disciplinares del caso; usa referencias como "los elementos proporcionados", "los textos del caso" o "los datos incluidos en la actividad".');
-    correctionRules.push('Conserva el proposito, aprendizaje, producto o accion del slot sin inventar ni anticipar datos concretos.');
+    correctionRules.push('Redacta solo con la materia, el tema, el nivel, el proposito, el producto y acciones academicas generales ya disponibles.');
+    correctionRules.push('Elimina toda referencia a datos, fuentes, documentos, casos, cifras, materiales o informacion que se proporcionaran, recibiran, asignaran, presentaran o entregaran despues.');
+    correctionRules.push('No sustituyas esas referencias futuras por sinonimos equivalentes ni fijes cantidades o listas concretas; conserva el proposito o aprendizaje del slot con redaccion autosuficiente.');
   }
   if (error?.code === 'metadata_tecnica_expuesta') {
     correctionRules.push('Elimina identificadores internos de familias, slots, grupos, datasets y contratos; no los conviertas en vocabulario pedagogico.');

@@ -132,8 +132,8 @@ const PROCEDURAL_SECTION_LEVELS = Object.freeze({
 });
 
 const CUADERNILLO_V3_SLOT_EDITORIAL_OVERRIDES = Object.freeze({
-  'actividades_integradoras:presentacion_proyecto:7': 'Expresa el proposito general sin fijar cantidades, casos, elementos, fuentes, categorias ni datos que pertenecen a Contextualizacion.',
-  'actividades_integradoras:presentacion_proyecto:8': 'Formula capacidades generales sobre el tema y el producto; no prometas cantidades ni enumeres categorias o elementos concretos del caso futuro.',
+  'actividades_integradoras:presentacion_proyecto:7': 'Expresa el proposito general usando solo materia, tema, nivel, proposito, producto y acciones academicas realizables. No fijes cantidades ni prometas datos, fuentes, documentos, casos, cifras o materiales que se proporcionaran despues; esos elementos pertenecen a Contextualizacion.',
+  'actividades_integradoras:presentacion_proyecto:8': 'Formula capacidades generales sobre el tema y el producto usando solo informacion ya disponible. No prometas cantidades, categorias, datos, fuentes, documentos, casos, cifras o materiales futuros ni sustituyas esas promesas por sinonimos.',
   'actividades_integradoras:presentacion_proyecto:10': 'Define un unico producto breve sin convertir su nombre o instrucciones en una lista anticipada de datos, casos o categorias.',
   'actividades_integradoras:presentacion_proyecto:11': 'Describe dos acciones generales referidas a los elementos proporcionados en la actividad; no fijes cantidades ni listas concretas antes de Contextualizacion.',
   'ejercicios_aplicacion:repaso_teorico:11': 'Presenta un panorama breve de conceptos y de sus relaciones; no redactes definiciones completas repetidas.',
@@ -280,7 +280,7 @@ export const CUADERNILLO_V3_TYPE_POLICIES = Object.freeze({
     'Incluye en fundamentacion solo la informacion necesaria para ejecutar el proyecto.',
     'Presenta en contextualizacion una situacion concreta con toda la informacion necesaria y orientacion suficiente para construir la evidencia; nunca remitas a datos que no aparecen en el cuadernillo.',
     'La Presentacion define proposito, aprendizajes, producto y ruta compacta; la Contextualizacion aporta caso, datos y consignas operativas sin redefinir el producto ni repetir la ruta.',
-    'En Presentacion no fijes cantidades ni enumeres casos, fuentes, categorias u objetos concretos; refierete de forma general a los elementos que proporcionara la Contextualizacion.',
+    'En Presentacion no fijes cantidades ni enumeres casos, fuentes, categorias u objetos concretos, y no anuncies que se proporcionaran despues; redacta el alcance con el tema, el proposito, el producto y acciones academicas generales ya disponibles.',
     'Las preguntas, el espacio de trabajo, los resultados y las conclusiones deben referirse unicamente al caso y a los datos efectivamente incluidos en Contextualizacion.',
     'Pide resultados y evidencias como entregables o espacios de trabajo; no afirmes resultados que el estudiante aun no obtiene.',
     'Mantiene el cierre reflexivo breve y orientado a una accion del estudiante.'

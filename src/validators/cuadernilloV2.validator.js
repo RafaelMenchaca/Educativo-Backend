@@ -538,8 +538,10 @@ const INTEGRATIVE_PRESENTATION_SLOT_IDS = new Set([
   'actividades_integradoras:presentacion_proyecto:10',
   'actividades_integradoras:presentacion_proyecto:11'
 ]);
-const PREMATURE_CASE_QUANTITY = /\b(?:[2-9]|\d{2,}|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte)\b/;
+const PREMATURE_CASE_QUANTITY = /\b(?:[2-9]|\d{2,}|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte)\s+(?:casos?|elementos?|fuentes?|documentos?|textos?|sustancias?|personajes?|experimentos?|objetos?|materiales?|datos?|cifras?|categorias?)\b/;
 const PREMATURE_CASE_ENUMERATION = /\b(?:analiza|compara|clasifica|integra|incluye|considera|distingue|examina|relaciona)\b[^,.!?]{1,180},[^.!?]{0,100}\b(?:y|o)\b/;
+const ACADEMIC_ACTION_AFTER_COMMA = /,\s*(?:analiza|argumenta|clasifica|compara|construye|contrasta|describe|distingue|explica|identifica|interpreta|justifica|organiza|relaciona|sintetiza|sustenta|valora)\b/;
+const PREMATURE_FUTURE_DATA_REFERENCE = /\b(?:datos?|fuentes?|documentos?|casos?|cifras?|materiales?|informacion|mediciones?|textos?|objetos?)\b[^.!?]{0,100}\b(?:se\s+(?:proporcionaran|entregaran|presentaran|asignaran|recibiran)|recibiras|consultaras|tendras|estara disponible|estaran disponibles|(?:asignados?|proporcionados?|entregados?|presentados?)\s+(?:posteriormente|despues|mas adelante))\b|\b(?:cuando|despues de que|una vez que)\b[^.!?]{0,100}\b(?:se\s+(?:proporcione|entregue|presente|asigne)|recibas|consultes|tengas)\b/;
 
 function presentationProseEntries(block, path) {
   if (block?.tipo === 'texto') return [{ value: block.contenido, path: `${path}.contenido` }];
@@ -556,7 +558,11 @@ function validateIntegrativePresentationScope(slot, block, path) {
   if (!INTEGRATIVE_PRESENTATION_SLOT_IDS.has(slot?.slotId)) return;
   for (const entry of presentationProseEntries(block, path)) {
     const normalized = normalizeEditorialText(entry.value);
-    if (PREMATURE_CASE_QUANTITY.test(normalized) || PREMATURE_CASE_ENUMERATION.test(normalized)) {
+    const prematureEnumeration = PREMATURE_CASE_ENUMERATION.test(normalized)
+      && !ACADEMIC_ACTION_AFTER_COMMA.test(normalized);
+    if (PREMATURE_CASE_QUANTITY.test(normalized)
+      || prematureEnumeration
+      || PREMATURE_FUTURE_DATA_REFERENCE.test(normalized)) {
       fail('promesa_datos_prematura', entry.path);
     }
   }
